@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.streamlit/secrets.toml
+data/run_history.json
+data/uploads/*
+!data/uploads/.gitkeep
+
+# Interview guides and internal scripts
+*INTERVIEW*
+*interview*
+*.pdf
+scripts/generate_interview_pdf.py

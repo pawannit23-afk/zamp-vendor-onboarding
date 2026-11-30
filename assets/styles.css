@@ -1,0 +1,266 @@
+/* VendorFlow AI — Clean Enterprise SaaS Design System */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+html, body, [class*="css"] {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    color: #111827;
+}
+
+.stApp {
+    background-color: #F4F6F9;
+}
+
+.block-container {
+    padding-top: 1.5rem;
+    padding-bottom: 2.5rem;
+    max-width: 1260px;
+}
+
+/* Sidebar */
+section[data-testid="stSidebar"] {
+    background-color: #FFFFFF;
+    border-right: 1px solid #E5E7EB;
+}
+
+.vf-brand {
+    padding: 0.25rem 0 0.85rem 0;
+    border-bottom: 1px solid #E5E7EB;
+    margin-bottom: 0.85rem;
+}
+.vf-brand-title {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #1E3A8A;
+    margin: 0;
+}
+.vf-brand-sub {
+    font-size: 0.76rem;
+    color: #6B7280;
+    margin: 0.15rem 0 0 0;
+}
+
+/* Header */
+.vf-header {
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 10px;
+    padding: 1rem 1.35rem;
+    margin-bottom: 1.25rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+.vf-header h1 {
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: #111827;
+    margin: 0;
+}
+.vf-header p {
+    font-size: 0.85rem;
+    color: #6B7280;
+    margin: 0.2rem 0 0 0;
+}
+.vf-header-meta {
+    text-align: right;
+    font-size: 0.78rem;
+    color: #6B7280;
+}
+
+/* KPI Cards */
+.vf-kpi {
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-top: 3px solid #1E3A8A;
+    border-radius: 10px;
+    padding: 0.95rem 1.1rem;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+.vf-kpi-label {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #6B7280;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+.vf-kpi-val {
+    font-size: 1.65rem;
+    font-weight: 700;
+    color: #111827;
+    margin: 0.2rem 0;
+}
+.vf-kpi-sub {
+    font-size: 0.76rem;
+    color: #6B7280;
+}
+
+/* Status Badges */
+.vf-badge {
+    display: inline-block;
+    padding: 0.2rem 0.6rem;
+    border-radius: 6px;
+    font-size: 0.73rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+.vf-badge-green { background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; }
+.vf-badge-amber { background: #FFFBEB; color: #B45309; border: 1px solid #FDE68A; }
+.vf-badge-red   { background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; }
+.vf-badge-blue  { background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; }
+.vf-badge-gray  { background: #F3F4F6; color: #4B5563; border: 1px solid #E5E7EB; }
+
+/* Decision Banner */
+.vf-decision {
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-left: 5px solid;
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1rem;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+.vf-decision-APPROVED { border-left-color: #059669; }
+.vf-decision-PENDING  { border-left-color: #D97706; }
+.vf-decision-REJECTED { border-left-color: #DC2626; }
+.vf-decision-DRAFT    { border-left-color: #6B7280; }
+
+/* Compact Timeline Stage Row */
+.vf-stage {
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 8px;
+    padding: 0.55rem 0.9rem;
+    margin-bottom: 0.4rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.vf-stage-left {
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: #1F2937;
+}
+.vf-stage-right {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.76rem;
+    color: #6B7280;
+}
+
+/* White Card Container Polish */
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    background-color: #FFFFFF;
+    border-radius: 10px;
+    border-color: #E5E7EB;
+}
+
+/* Color-Coded Vendor Profile Cards */
+.vf-profile-card {
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-top: 4px solid #1E3A8A;
+    border-radius: 10px;
+    padding: 1rem 1.15rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    height: 100%;
+}
+.vf-profile-card-blue   { border-top-color: #2563EB; background: linear-gradient(180deg, #F8FAFF 0%, #FFFFFF 28%); }
+.vf-profile-card-teal   { border-top-color: #0D9488; background: linear-gradient(180deg, #F4FBF9 0%, #FFFFFF 28%); }
+.vf-profile-card-indigo { border-top-color: #6366F1; background: linear-gradient(180deg, #F7F7FF 0%, #FFFFFF 28%); }
+
+.vf-profile-title {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: #111827;
+    margin-bottom: 0.65rem;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid #E5E7EB;
+}
+.vf-kv-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 0.28rem 0;
+    border-bottom: 1px dashed #F1F5F9;
+    gap: 0.5rem;
+}
+.vf-kv-row:last-child { border-bottom: none; }
+.vf-kv-lbl {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #64748B;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    flex-shrink: 0;
+}
+.vf-kv-val {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #0F172A;
+    text-align: right;
+    word-break: break-word;
+}
+
+/* Highlighted 3-Step Verification Banners */
+.vf-step-header {
+    border-radius: 8px;
+    padding: 0.65rem 1rem;
+    margin-bottom: 0.65rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-left: 5px solid;
+}
+.vf-step-1 { background: #EFF6FF; border-color: #2563EB; color: #1E3A8A; }
+.vf-step-2 { background: #F0FDFA; border-color: #0D9488; color: #115E59; }
+.vf-step-3 { background: #F5F3FF; border-color: #7C3AED; color: #4C1D95; }
+
+.vf-step-title { font-size: 0.96rem; font-weight: 700; margin: 0; }
+.vf-step-sub   { font-size: 0.78rem; opacity: 0.85; margin: 0.1rem 0 0 0; }
+
+/* Highlighted Follow-Up Communication Box */
+.vf-followup-banner {
+    background: linear-gradient(90deg, #E0F2FE 0%, #EFF6FF 100%);
+    border: 1px solid #BAE6FD;
+    border-left: 5px solid #0284C7;
+    border-radius: 10px;
+    padding: 0.85rem 1.15rem;
+    margin-bottom: 0.75rem;
+}
+.vf-followup-banner h4 {
+    margin: 0;
+    color: #0369A1;
+    font-size: 1rem;
+    font-weight: 700;
+}
+.vf-followup-banner p {
+    margin: 0.2rem 0 0 0;
+    color: #0C4A6E;
+    font-size: 0.82rem;
+}
+
+/* Confirmed Applications Strip */
+.vf-confirmed-strip {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 0.75rem 1rem;
+    margin-bottom: 1rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+/* Entire Follow-Up Communication Container Highlighted Blue */
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.vf-followup-anchor) {
+    background: linear-gradient(180deg, #E0F2FE 0%, #F0F9FF 100%) !important;
+    border: 1.5px solid #7DD3FC !important;
+    border-left: 6px solid #0284C7 !important;
+    box-shadow: 0 2px 8px rgba(2, 132, 199, 0.08) !important;
+}
+
+
