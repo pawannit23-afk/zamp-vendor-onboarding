@@ -1,11 +1,13 @@
 """
 Platform Settings Page.
 Manages company profile, required document rules, Step 3 authenticity mode,
-AI connection configuration, and SQLite database persistence.
+runtime/env/secret AI connection configuration, and SQLite database persistence.
+Restricted strictly to Admin role.
 """
 
 from __future__ import annotations
 
+import html
 import os
 
 import streamlit as st
@@ -13,7 +15,6 @@ import streamlit as st
 from config import (
     APP_NAME,
     APP_VERSION,
-    BASE_DIR,
     DB_PATH,
     DOCUMENT_SLOTS,
     SUPPORTED_COUNTRIES,
@@ -27,30 +28,47 @@ from modules.seed_data import seed_initial_sample_data_if_empty
 from modules.ui_components import engine_tag, render_page_header, status_badge
 
 
-def _sync_secrets_file(groq_key: str = "", gemini_key: str = "") -> None:
-    secrets_path = os.path.join(BASE_DIR, ".streamlit", "secrets.toml")
-    lines = []
-    if groq_key:
-        lines.append(f'GROQ_API_KEY = "{groq_key}"\n')
-        os.environ["GROQ_API_KEY"] = groq_key
-    else:
-        os.environ.pop("GROQ_API_KEY", None)
+def _clear_session_keys() -> None:
+    st.session_state.pop("runtime_groq_api_key", None)
+    st.session_state.pop("runtime_gemini_api_key", None)
+    st.session_state["set_runtime_groq_key"] = ""
+    st.session_state["set_runtime_key"] = ""
 
-    if gemini_key and not gemini_key.startswith("gsk_"):
-        lines.append(f'GEMINI_API_KEY = "{gemini_key}"\n')
-        os.environ["GEMINI_API_KEY"] = gemini_key
-    else:
-        os.environ.pop("GEMINI_API_KEY", None)
 
+def _resolve_key_source(env_var: str, session_key: str, widget_key: str) -> str:
+    """Returns the non-secret source label of an API key without reading SQLite."""
+    if os.getenv(env_var, "").strip():
+        return "Environment Variable"
     try:
-        os.makedirs(os.path.dirname(secrets_path), exist_ok=True)
-        with open(secrets_path, "w", encoding="utf-8") as f:
-            f.writelines(lines)
+        if env_var in st.secrets and str(st.secrets[env_var]).strip():
+            return "Streamlit Secrets"
     except Exception:
         pass
+    if str(st.session_state.get(session_key, "")).strip() or str(st.session_state.get(widget_key, "")).strip():
+        return "Session Runtime"
+    return "Not Configured"
 
 
 def render_settings() -> None:
+    if st.session_state.get("user_role") != "Admin":
+        st.html(
+            """
+            <div style="background:#FFFFFF; border:1px solid #FECACA; border-left:4px solid #DC2626;
+                 border-radius:12px; padding:1.5rem 1.75rem; margin-top:1rem;
+                 box-shadow:0 1px 3px rgba(15, 23, 42, 0.05);">
+                <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:0.45rem;">
+                    <span style="font-size:1.2rem;">🔒</span>
+                    <h3 style="margin:0; font-size:1.1rem; font-weight:700; color:#991B1B;">Admin access required</h3>
+                </div>
+                <p style="margin:0; font-size:0.9rem; color:#475569; line-height:1.5;">
+                    Only users signed in with the <strong>Admin</strong> role can view or edit Platform Settings,
+                    compliance document policies, AI provider credentials, or database controls.
+                </p>
+            </div>
+            """
+        )
+        return
+
     pending_cnt = sum(1 for a in get_apps_cached() if a["status"] == "PENDING")
     render_page_header(
         "Platform Settings",
@@ -63,8 +81,10 @@ def render_settings() -> None:
     # ---- LEFT COLUMN: POLICY & AUTHENTICITY SETTINGS ----
     with c1:
         with st.container(border=True):
-            st.markdown(f"**Company Profile & Rules** &nbsp;{engine_tag('Rule Engine')}", unsafe_allow_html=True)
-            st.divider()
+            st.html(
+                f"<div style='display:inline-flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.35rem;'>"
+                f"<strong style='font-size:0.98rem; color:#0F172A;'>Company Profile &amp; Rules</strong>{engine_tag('Rule Engine')}</div>"
+            )
             comp_name = st.text_input(
                 "Organization Name",
                 value=str(get_setting("company_name", "Acme Enterprise Procurement")),
@@ -95,7 +115,10 @@ def render_settings() -> None:
                 st.success("Policy settings saved.")
 
         with st.container(border=True):
-            st.markdown(f"**Document Authenticity Check (Step 3)** &nbsp;{engine_tag('Compliance')}", unsafe_allow_html=True)
+            st.html(
+                f"<div style='display:inline-flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.15rem;'>"
+                f"<strong style='font-size:0.98rem; color:#0F172A;'>Document Authenticity Check (Step 3)</strong>{engine_tag('Compliance')}</div>"
+            )
             st.caption("Toggle between Sandbox simulation or a Live Government/Bank API gateway.")
             modes = ["Sandbox (Simulated)", "Live API"]
             curr_mode = str(get_setting("verification_mode", "Sandbox (Simulated)"))
@@ -122,90 +145,91 @@ def render_settings() -> None:
                 key="set_reg_key",
                 disabled=(sel_mode == "Sandbox (Simulated)"),
             )
-            if st.button("Save Authenticity Settings", key="save_auth_settings_btn"):
+            if st.button("Save Authenticity Settings", type="primary", key="save_auth_settings_btn"):
                 save_setting("verification_mode", sel_mode)
                 save_setting("registry_provider", sel_prov)
                 save_setting("registry_api_key", reg_key.strip())
                 st.success(f"Authenticity verification mode set to: {sel_mode}")
 
-        with st.container(border=True):
-            st.markdown("**Supported Jurisdictions & Categories**")
-            st.write("**Countries:**", ", ".join(SUPPORTED_COUNTRIES))
-            st.write("**Categories:**", ", ".join(VENDOR_CATEGORIES))
-
-    # ---- RIGHT COLUMN: AI & DATABASE ----
+    # ---- RIGHT COLUMN: AI, DATABASE & REFERENCE ----
     with c2:
         with st.container(border=True):
-            st.markdown(f"**AI Document Extraction Engine** &nbsp;{engine_tag('AI Vision')}", unsafe_allow_html=True)
+            st.html(
+                f"<div style='display:inline-flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.15rem;'>"
+                f"<strong style='font-size:0.98rem; color:#0F172A;'>AI Document Extraction Engine</strong>{engine_tag('AI Vision')}</div>"
+            )
             st.caption(
-                "Get a free Groq API key at [console.groq.com](https://console.groq.com) "
-                "or optionally configure Google Gemini."
+                "API keys are resolved exclusively from environment variables, Streamlit secrets, or "
+                "ephemeral session memory — never stored in SQLite."
             )
 
-            current_groq = get_groq_api_key()
-            current_gemini = get_gemini_api_key()
-
-            saved_groq = current_groq or str(get_setting("groq_api_key", "")).strip() or str(st.session_state.get("runtime_groq_api_key", "")).strip()
-            saved_gemini = current_gemini or str(get_setting("gemini_api_key", "")).strip() or str(st.session_state.get("runtime_gemini_api_key", "")).strip()
+            groq_source = _resolve_key_source("GROQ_API_KEY", "runtime_groq_api_key", "set_runtime_groq_key")
+            gemini_source = _resolve_key_source("GEMINI_API_KEY", "runtime_gemini_api_key", "set_runtime_key")
 
             groq_input = st.text_input(
-                "Groq API Key (Free tier, starts with gsk_)",
-                value=saved_groq,
+                "Groq API Key (Session Runtime Override, starts with gsk_)",
+                value=str(st.session_state.get("runtime_groq_api_key", "")),
                 type="password",
-                placeholder="gsk_...",
+                placeholder="gsk_... (or set GROQ_API_KEY in env / secrets)",
                 key="set_runtime_groq_key",
             )
-            st.session_state["runtime_groq_api_key"] = groq_input.strip()
-            if groq_input.strip() and groq_input.strip() != str(get_setting("groq_api_key", "")).strip():
-                save_setting("groq_api_key", groq_input.strip())
-                _sync_secrets_file(groq_key=groq_input.strip(), gemini_key=saved_gemini)
+            if groq_input.strip():
+                st.session_state["runtime_groq_api_key"] = groq_input.strip()
+            else:
+                st.session_state.pop("runtime_groq_api_key", None)
 
             gemini_input = st.text_input(
-                "Gemini API Key (Optional)",
-                value=saved_gemini,
+                "Gemini API Key (Session Runtime Override, Optional)",
+                value=str(st.session_state.get("runtime_gemini_api_key", "")),
                 type="password",
-                placeholder="Paste key for this session...",
+                placeholder="Paste key for this session (or set GEMINI_API_KEY in env / secrets)",
                 key="set_runtime_key",
             )
-            st.session_state["runtime_gemini_api_key"] = gemini_input.strip()
-            if gemini_input.strip() and gemini_input.strip() != str(get_setting("gemini_api_key", "")).strip():
-                save_setting("gemini_api_key", gemini_input.strip())
-                _sync_secrets_file(groq_key=groq_input.strip() or saved_groq, gemini_key=gemini_input.strip())
-
             if gemini_input.strip().startswith("gsk_") and not groq_input.strip():
                 st.session_state["runtime_groq_api_key"] = gemini_input.strip()
-                save_setting("groq_api_key", gemini_input.strip())
-                _sync_secrets_file(groq_key=gemini_input.strip(), gemini_key="")
+                st.session_state.pop("runtime_gemini_api_key", None)
+            elif gemini_input.strip():
+                st.session_state["runtime_gemini_api_key"] = gemini_input.strip()
+            else:
+                st.session_state.pop("runtime_gemini_api_key", None)
 
+            groq_source = _resolve_key_source("GROQ_API_KEY", "runtime_groq_api_key", "set_runtime_groq_key")
+            gemini_source = _resolve_key_source("GEMINI_API_KEY", "runtime_gemini_api_key", "set_runtime_key")
             has_groq = bool(get_groq_api_key())
             has_gem = bool(get_gemini_api_key())
+
             col_g, col_m = st.columns(2)
             with col_g:
-                st.markdown(
-                    f"Groq AI: {status_badge('Configured' if has_groq else 'Not Configured')}",
-                    unsafe_allow_html=True,
+                st.html(
+                    f"""
+                    <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:0.55rem 0.7rem;">
+                        <div style="font-size:0.78rem; font-weight:600; color:#0F172A; margin-bottom:0.25rem;">
+                            Groq AI &nbsp;{status_badge('Configured' if has_groq else 'Not Configured')}
+                        </div>
+                        <div style="font-size:0.72rem; color:#64748B;">
+                            Source: <span class="vf-mono">{html.escape(groq_source)}</span>
+                        </div>
+                    </div>
+                    """
                 )
             with col_m:
-                st.markdown(
-                    f"Gemini: {status_badge('Configured' if has_gem else 'Not Configured')}",
-                    unsafe_allow_html=True,
+                st.html(
+                    f"""
+                    <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:0.55rem 0.7rem;">
+                        <div style="font-size:0.78rem; font-weight:600; color:#0F172A; margin-bottom:0.25rem;">
+                            Gemini &nbsp;{status_badge('Configured' if has_gem else 'Not Configured')}
+                        </div>
+                        <div style="font-size:0.72rem; color:#64748B;">
+                            Source: <span class="vf-mono">{html.escape(gemini_source)}</span>
+                        </div>
+                    </div>
+                    """
                 )
 
             st.markdown("<div style='height:0.5rem;'></div>", unsafe_allow_html=True)
             b_test, b_clear = st.columns([1.8, 1.0])
             with b_test:
                 if st.button("Test AI", type="primary", width="stretch", key="test_gemini_btn"):
-                    active_groq = groq_input.strip() or saved_groq or get_groq_api_key()
-                    active_gemini = gemini_input.strip() or saved_gemini or get_gemini_api_key()
-                    if active_groq:
-                        save_setting("groq_api_key", active_groq)
-                        st.session_state["runtime_groq_api_key"] = active_groq
-                    if active_gemini:
-                        save_setting("gemini_api_key", active_gemini)
-                        st.session_state["runtime_gemini_api_key"] = active_gemini
-
-                    _sync_secrets_file(groq_key=active_groq, gemini_key=active_gemini)
-
                     with st.spinner("Testing AI connection..."):
                         from modules.gemini_extractor import check_gemini_connection
                         result = check_gemini_connection()
@@ -214,19 +238,18 @@ def render_settings() -> None:
                     else:
                         st.warning(result["message"])
             with b_clear:
-                if st.button("Clear", width="stretch", key="clear_keys_btn"):
-                    save_setting("groq_api_key", "")
-                    save_setting("gemini_api_key", "")
-                    st.session_state["runtime_groq_api_key"] = ""
-                    st.session_state["runtime_gemini_api_key"] = ""
-                    st.session_state["set_runtime_groq_key"] = ""
-                    st.session_state["set_runtime_key"] = ""
-                    _sync_secrets_file("", "")
-                    st.rerun()
+                st.button(
+                    "Clear Session Keys",
+                    width="stretch",
+                    key="clear_keys_btn",
+                    on_click=_clear_session_keys,
+                )
 
         with st.container(border=True):
-            st.markdown(f"**SQLite Persistence & System Info** &nbsp;{engine_tag('DB Check')}", unsafe_allow_html=True)
-            st.divider()
+            st.html(
+                f"<div style='display:inline-flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.35rem;'>"
+                f"<strong style='font-size:0.98rem; color:#0F172A;'>SQLite Persistence &amp; System Info</strong>{engine_tag('DB Check')}</div>"
+            )
             db_exists = os.path.exists(DB_PATH)
             db_size_kb = round(os.path.getsize(DB_PATH) / 1024, 1) if db_exists else 0
             st.markdown(
@@ -260,3 +283,8 @@ def render_settings() -> None:
                     st.session_state.pop("selected_application_id", None)
                     st.success("Database reset and sample data restored.")
                     st.rerun()
+
+        with st.container(border=True):
+            st.markdown("**Supported Jurisdictions & Categories**")
+            st.write("**Countries:**", ", ".join(SUPPORTED_COUNTRIES))
+            st.write("**Categories:**", ", ".join(VENDOR_CATEGORIES))

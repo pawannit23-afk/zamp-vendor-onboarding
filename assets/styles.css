@@ -1,8 +1,9 @@
-/* VendorFlow AI — Executive B2B FinTech Design System (Stripe / Mercury / Ramp / Linear inspired) */
+/* VendorFlow AI — Executive B2B FinTech Design System (Stripe / Mercury / Linear inspired) */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 :root {
-    --vf-bg: #F8FAFC;
+    --vf-bg: #F4F7FB;
+    --vf-bg-alt: #F8FAFC;
     --vf-surface: #FFFFFF;
     --vf-surface-subtle: #F1F5F9;
     --vf-border: #E2E8F0;
@@ -12,7 +13,9 @@
     --vf-text-muted: #64748B;
     --vf-primary: #2563EB;
     --vf-primary-hover: #1D4ED8;
+    --vf-primary-deep: #1E40AF;
     --vf-primary-soft: #EFF6FF;
+    --vf-primary-border: #BFDBFE;
     --vf-emerald-bg: #DCFCE7;
     --vf-emerald-fg: #166534;
     --vf-amber-bg: #FEF3C7;
@@ -25,6 +28,7 @@ html, body, [class*="css"], .stApp {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     color: var(--vf-text);
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
 }
 
 code, pre, .vf-mono {
@@ -35,7 +39,8 @@ code, pre, .vf-mono {
 #MainMenu,
 footer,
 div[data-testid="stDecoration"],
-div[data-testid="stStatusWidget"] {
+div[data-testid="stStatusWidget"],
+div[data-testid="stAppDeployButton"] {
     display: none !important;
 }
 header[data-testid="stHeader"] {
@@ -70,107 +75,204 @@ section[data-testid="stSidebar"] {
     background-color: var(--vf-surface) !important;
     border-right: 1px solid var(--vf-border) !important;
 }
-section[data-testid="stSidebar"] .block-container {
-    padding-top: 1rem !important;
+section[data-testid="stSidebar"] .block-container,
+section[data-testid="stSidebar"] div[data-testid="stSidebarUserContent"] {
+    padding-top: 0.65rem !important;
+    padding-bottom: 0.75rem !important;
 }
 
 .vf-brand {
-    padding: 0.25rem 0 0.9rem 0;
+    padding: 0.1rem 0 0.6rem 0;
     border-bottom: 1px solid var(--vf-border);
-    margin-bottom: 0.85rem;
+    margin-bottom: 0.55rem;
 }
 .vf-brand-row {
     display: flex;
     align-items: center;
-    gap: 0.65rem;
+    gap: 0.6rem;
 }
 .vf-brand-logo {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
     background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
-    color: #FFFFFF;
+    color: #FFFFFF !important;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.05rem;
+    font-size: 0.95rem;
     font-weight: 700;
-    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);
+    box-shadow: 0 2px 8px rgba(29, 78, 216, 0.28);
     flex-shrink: 0;
 }
 .vf-brand-title {
-    font-size: 1.05rem;
+    font-size: 0.98rem;
     font-weight: 700;
     color: var(--vf-text) !important;
     margin: 0;
-    line-height: 1.2;
+    line-height: 1.15;
 }
 .vf-brand-sub {
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     color: var(--vf-text-muted) !important;
-    margin: 0.12rem 0 0 0;
+    margin: 0.08rem 0 0 0;
 }
 
 .vf-nav-section {
-    font-size: 0.67rem;
+    font-size: 0.65rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.08em;
     color: var(--vf-text-muted);
-    margin: 0.85rem 0 0.35rem 0.35rem;
+    margin: 0.5rem 0 0.22rem 0.25rem;
 }
 
 /* Sidebar Navigation Buttons (Stripe / Linear active indicator) */
-section[data-testid="stSidebar"] button[kind="secondary"] {
+section[data-testid="stSidebar"] button[kind="secondary"],
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"] {
     background: transparent !important;
     border: 1px solid transparent !important;
     color: var(--vf-text-body) !important;
     border-radius: 8px !important;
     font-weight: 500 !important;
-    font-size: 0.86rem !important;
+    font-size: 0.84rem !important;
+    line-height: 1.25 !important;
+    min-height: 0 !important;
     justify-content: flex-start !important;
-    padding: 0.48rem 0.75rem !important;
+    text-align: left !important;
+    padding: 0.38rem 0.72rem !important;
+    box-shadow: none !important;
     transition: background-color 0.12s ease, color 0.12s ease !important;
 }
-section[data-testid="stSidebar"] button[kind="secondary"]:hover {
+section[data-testid="stSidebar"] button[kind="secondary"] > div,
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"] > div,
+section[data-testid="stSidebar"] button[kind="secondary"] div[data-testid="stMarkdownContainer"],
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"] div[data-testid="stMarkdownContainer"],
+section[data-testid="stSidebar"] button[kind="primary"] > div,
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] > div,
+section[data-testid="stSidebar"] button[kind="primary"] div[data-testid="stMarkdownContainer"],
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] div[data-testid="stMarkdownContainer"] {
+    width: 100% !important;
+    display: flex !important;
+    justify-content: flex-start !important;
+    text-align: left !important;
+}
+section[data-testid="stSidebar"] button[kind="secondary"] p,
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"] p,
+section[data-testid="stSidebar"] button[kind="primary"] p,
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] p {
+    text-align: left !important;
+    width: 100% !important;
+    margin: 0 !important;
+}
+section[data-testid="stSidebar"] button[kind="secondary"] *,
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"] * {
+    color: var(--vf-text-body) !important;
+}
+section[data-testid="stSidebar"] button[kind="secondary"]:hover,
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"]:hover {
     background: var(--vf-surface-subtle) !important;
     color: var(--vf-text) !important;
 }
-section[data-testid="stSidebar"] button[kind="primary"] {
+section[data-testid="stSidebar"] button[kind="secondary"]:hover *,
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"]:hover * {
+    color: var(--vf-text) !important;
+}
+section[data-testid="stSidebar"] button[kind="primary"],
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] {
     background: var(--vf-primary-soft) !important;
-    border: 1px solid #BFDBFE !important;
-    border-left: 3px solid var(--vf-primary) !important;
+    border: 1px solid var(--vf-primary-border) !important;
+    border-left: 3px solid var(--vf-primary-hover) !important;
     color: var(--vf-primary-hover) !important;
     border-radius: 8px !important;
     font-weight: 600 !important;
-    font-size: 0.86rem !important;
+    font-size: 0.84rem !important;
+    line-height: 1.25 !important;
+    min-height: 0 !important;
     justify-content: flex-start !important;
-    padding: 0.48rem 0.75rem !important;
+    text-align: left !important;
+    padding: 0.38rem 0.72rem !important;
     box-shadow: none !important;
+}
+section[data-testid="stSidebar"] button[kind="primary"] *,
+section[data-testid="stSidebar"] button[kind="primary"] p,
+section[data-testid="stSidebar"] button[kind="primary"] span,
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] *,
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] p,
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] span {
+    color: var(--vf-primary-hover) !important;
 }
 
 .vf-sys-widget {
-    background: var(--vf-bg);
+    background: var(--vf-bg-alt);
     border: 1px solid var(--vf-border);
     border-radius: 10px;
-    padding: 0.75rem 0.85rem;
-    margin-top: 0.5rem;
+    padding: 0.55rem 0.72rem;
+    margin-top: 0.35rem;
 }
 .vf-sys-title {
-    font-size: 0.68rem;
+    font-size: 0.65rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: var(--vf-text-muted);
-    margin-bottom: 0.45rem;
+    margin-bottom: 0.3rem;
 }
 .vf-sys-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 0.76rem;
-    padding: 0.2rem 0;
+    font-size: 0.74rem;
+    padding: 0.14rem 0;
     color: var(--vf-text-body);
+}
+
+/* Compact Admin / Reviewer Role Badge */
+.vf-role-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.36rem;
+    padding: 0.22rem 0.62rem;
+    border-radius: 9999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+.vf-role-badge-dot {
+    width: 6px;
+    height: 6px;
+    min-width: 6px;
+    min-height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    display: inline-block;
+}
+.vf-role-badge-admin {
+    background: #EFF6FF;
+    color: #1D4ED8 !important;
+    border: 1px solid #BFDBFE;
+}
+.vf-role-badge-admin .vf-role-badge-dot {
+    background: #1D4ED8;
+}
+.vf-role-badge-reviewer {
+    background: #F1F5F9;
+    color: #0F172A !important;
+    border: 1px solid #CBD5E1;
+}
+.vf-role-badge-reviewer .vf-role-badge-dot {
+    background: #2563EB;
+}
+.vf-role-badge-vendor {
+    background: #ECFDF5;
+    color: #065F46 !important;
+    border: 1px solid #A7F3D0;
+}
+.vf-role-badge-vendor .vf-role-badge-dot {
+    background: #10B981;
 }
 
 /* ---------------- PAGE HEADER COMPONENT ---------------- */
@@ -183,6 +285,11 @@ section[data-testid="stSidebar"] button[kind="primary"] {
     align-items: flex-end;
     gap: 1rem;
     flex-wrap: wrap;
+}
+@media (min-width: 768px) {
+    .vf-page-header {
+        flex-wrap: nowrap;
+    }
 }
 .vf-page-header h1 {
     font-size: 1.5rem;
@@ -201,6 +308,224 @@ section[data-testid="stSidebar"] button[kind="primary"] {
     display: flex;
     align-items: center;
     gap: 0.65rem;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+/* ---------------- LOGIN / WELCOME & ROLE SELECTION ---------------- */
+.vf-login-hero {
+    max-width: 760px;
+    margin: 1rem auto 1.5rem auto;
+    padding: 2rem 2.25rem 1.8rem 2.25rem;
+    text-align: center;
+    background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
+    border: 1px solid var(--vf-border);
+    border-top: 3px solid var(--vf-primary-hover);
+    border-radius: 16px;
+    box-shadow: 0 6px 24px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+.vf-login-brand {
+    width: 48px;
+    height: 48px;
+    border-radius: 13px;
+    margin: 0 auto 0.85rem auto;
+    background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+    color: #FFFFFF !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28);
+}
+.vf-login-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    background: var(--vf-primary-soft);
+    border: 1px solid var(--vf-primary-border);
+    color: var(--vf-primary-hover) !important;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 0.55rem;
+}
+.vf-login-hero h1,
+.vf-login-title {
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: var(--vf-text) !important;
+    letter-spacing: -0.03em;
+    line-height: 1.2;
+    margin: 0 0 0.45rem 0;
+}
+.vf-login-hero p,
+.vf-login-sub {
+    font-size: 0.92rem;
+    color: var(--vf-text-muted) !important;
+    max-width: 560px;
+    margin: 0 auto;
+    line-height: 1.55;
+}
+
+.vf-role-card {
+    background: var(--vf-surface);
+    border: 1px solid var(--vf-border);
+    border-top: 3px solid var(--vf-primary);
+    border-radius: 14px;
+    padding: 1.25rem 1.35rem;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
+    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+.vf-role-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+    border-color: #93C5FD;
+}
+.vf-role-card-admin { border-top-color: #1D4ED8; }
+.vf-role-card-reviewer { border-top-color: #2563EB; }
+.vf-role-card-vendor { border-top-color: #0F766E; }
+.vf-role-card-hdr {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.6rem;
+    margin-bottom: 0.55rem;
+}
+.vf-role-card-title {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--vf-text) !important;
+    margin: 0 0 0.2rem 0;
+    letter-spacing: -0.015em;
+}
+.vf-role-card-sub {
+    font-size: 0.81rem;
+    color: var(--vf-text-muted) !important;
+    margin: 0 0 0.75rem 0;
+    line-height: 1.45;
+}
+.vf-role-card ul,
+.vf-role-bullets {
+    list-style: none;
+    padding: 0;
+    margin: 0.25rem 0 0.5rem 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.42rem;
+}
+.vf-role-card li,
+.vf-role-bullets li {
+    font-size: 0.8rem;
+    color: var(--vf-text-body) !important;
+    line-height: 1.42;
+    padding-left: 0.95rem;
+    position: relative;
+}
+.vf-role-card li::before,
+.vf-role-bullets li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.45rem;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--vf-primary);
+}
+
+/* ---------------- STANDALONE VENDOR SELF-SERVICE PORTAL ---------------- */
+.vf-portal-header {
+    background: linear-gradient(135deg, #FFFFFF 0%, #EFF6FF 100%);
+    border: 1px solid var(--vf-primary-border);
+    border-top: 4px solid var(--vf-primary-hover);
+    border-radius: 14px;
+    padding: 1.35rem 1.5rem;
+    margin-bottom: 1.25rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+    box-shadow: 0 3px 12px rgba(37, 99, 235, 0.07);
+}
+.vf-portal-header h1,
+.vf-portal-header h2 {
+    font-size: 1.38rem;
+    font-weight: 700;
+    color: var(--vf-text) !important;
+    margin: 0;
+    letter-spacing: -0.025em;
+    line-height: 1.25;
+}
+.vf-portal-header p {
+    font-size: 0.86rem;
+    color: var(--vf-text-body) !important;
+    margin: 0.25rem 0 0 0;
+}
+.vf-portal-consent {
+    background: linear-gradient(90deg, #EFF6FF 0%, #F8FAFC 100%);
+    border: 1px solid var(--vf-primary-border);
+    border-left: 4px solid var(--vf-primary-hover);
+    border-radius: 12px;
+    padding: 1rem 1.2rem;
+    margin: 0.85rem 0 1.1rem 0;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.vf-portal-consent-title {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--vf-primary-deep) !important;
+    margin: 0 0 0.3rem 0;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+.vf-portal-consent p {
+    font-size: 0.81rem;
+    color: var(--vf-text-body) !important;
+    margin: 0;
+    line-height: 1.5;
+}
+
+/* ---------------- ADMIN INVITE LINK GENERATOR BOX ---------------- */
+.vf-invite-box {
+    background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
+    border: 1px solid var(--vf-border-strong);
+    border-left: 4px solid var(--vf-primary);
+    border-radius: 12px;
+    padding: 1.05rem 1.2rem;
+    margin-bottom: 1rem;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+}
+.vf-invite-title {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--vf-text) !important;
+    margin: 0 0 0.22rem 0;
+}
+.vf-invite-sub {
+    font-size: 0.8rem;
+    color: var(--vf-text-muted) !important;
+    margin: 0 0 0.65rem 0;
+}
+.vf-invite-link {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.78rem;
+    background: var(--vf-primary-soft);
+    color: var(--vf-primary-hover) !important;
+    border: 1px solid var(--vf-primary-border);
+    border-radius: 8px;
+    padding: 0.5rem 0.75rem;
+    word-break: break-all;
 }
 
 /* ---------------- ELEVATED CARD SURFACES ---------------- */
@@ -220,6 +545,7 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
     transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
     min-height: 122px;
+    height: 100%;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -255,20 +581,21 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     display: inline-block;
 }
 .vf-kpi-blue .vf-kpi-dot   { background: #2563EB; }
-.vf-kpi-green .vf-kpi-dot  { background: #166534; }
-.vf-kpi-amber .vf-kpi-dot  { background: #92400E; }
-.vf-kpi-red .vf-kpi-dot    { background: #991B1B; }
+.vf-kpi-green .vf-kpi-dot  { background: #16A34A; }
+.vf-kpi-amber .vf-kpi-dot  { background: #D97706; }
+.vf-kpi-red .vf-kpi-dot    { background: #DC2626; }
 .vf-kpi-indigo .vf-kpi-dot { background: #2563EB; }
 .vf-kpi-slate .vf-kpi-dot  { background: #64748B; }
 
 .vf-kpi-val {
-    font-size: 1.68rem;
+    font-size: 1.55rem;
     font-weight: 700;
     color: var(--vf-text);
     line-height: 1.15;
     margin: 0.1rem 0 0.45rem 0;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.025em;
+    white-space: nowrap;
 }
 .vf-kpi-delta {
     display: inline-block;
@@ -279,11 +606,13 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     border-radius: 9999px;
     background: var(--vf-surface-subtle);
     color: var(--vf-text-body);
+    white-space: nowrap;
 }
 .vf-kpi-green .vf-kpi-delta  { background: var(--vf-emerald-bg); color: var(--vf-emerald-fg); }
 .vf-kpi-amber .vf-kpi-delta  { background: var(--vf-amber-bg); color: var(--vf-amber-fg); }
 .vf-kpi-red .vf-kpi-delta    { background: var(--vf-rose-bg); color: var(--vf-rose-fg); }
 .vf-kpi-blue .vf-kpi-delta   { background: var(--vf-primary-soft); color: var(--vf-primary-hover); }
+.vf-kpi-indigo .vf-kpi-delta { background: var(--vf-primary-soft); color: var(--vf-primary-hover); }
 
 /* ---------------- SEMANTIC STATUS PILL BADGES (WITH DOT) ---------------- */
 .vf-badge {
@@ -304,19 +633,19 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     border-radius: 50%;
     flex-shrink: 0;
 }
-.vf-badge-green { background: #DCFCE7; color: #166534; border: 1px solid #BBF7D0; }
+.vf-badge-green { background: #DCFCE7; color: #166534 !important; border: 1px solid #BBF7D0; }
 .vf-badge-green .vf-badge-dot { background: #16A34A; }
 
-.vf-badge-amber { background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A; }
+.vf-badge-amber { background: #FEF3C7; color: #92400E !important; border: 1px solid #FDE68A; }
 .vf-badge-amber .vf-badge-dot { background: #D97706; }
 
-.vf-badge-red { background: #FEE2E2; color: #991B1B; border: 1px solid #FECACA; }
+.vf-badge-red { background: #FEE2E2; color: #991B1B !important; border: 1px solid #FECACA; }
 .vf-badge-red .vf-badge-dot { background: #DC2626; }
 
-.vf-badge-blue { background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; }
+.vf-badge-blue { background: #EFF6FF; color: #1D4ED8 !important; border: 1px solid #BFDBFE; }
 .vf-badge-blue .vf-badge-dot { background: #2563EB; }
 
-.vf-badge-gray { background: #F1F5F9; color: #475569; border: 1px solid #E2E8F0; }
+.vf-badge-gray { background: #F1F5F9; color: #475569 !important; border: 1px solid #E2E8F0; }
 .vf-badge-gray .vf-badge-dot { background: #64748B; }
 
 /* ---------------- VERIFICATION ENGINE MONOSPACE TAGS ---------------- */
@@ -330,65 +659,118 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     letter-spacing: -0.01em;
     white-space: nowrap;
 }
-.vf-eng-ai         { background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; }
-.vf-eng-rule       { background: #F1F5F9; color: #334155; border: 1px solid #CBD5E1; }
-.vf-eng-db         { background: #F8FAFC; color: #475569; border: 1px solid #E2E8F0; }
-.vf-eng-compliance { background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A; }
+.vf-eng-ai         { background: #EFF6FF; color: #1D4ED8 !important; border: 1px solid #BFDBFE; }
+.vf-eng-rule       { background: #F1F5F9; color: #334155 !important; border: 1px solid #CBD5E1; }
+.vf-eng-db         { background: #F8FAFC; color: #475569 !important; border: 1px solid #E2E8F0; }
+.vf-eng-compliance { background: #FEF3C7; color: #92400E !important; border: 1px solid #FDE68A; }
 
 /* ---------------- FORM CONTROLS, BUTTONS, UPLOADERS, TABS ---------------- */
 .main button[kind="primary"],
-button[data-testid="stBaseButton-primary"] {
-    background-color: var(--vf-primary) !important;
-    border: 1px solid var(--vf-primary) !important;
+section[data-testid="stMain"] button[kind="primary"],
+section[data-testid="stMain"] button[data-testid="stBaseButton-primary"],
+section[data-testid="stMain"] button[data-testid="stBaseButton-primaryFormSubmit"],
+div[data-testid="stForm"] button[kind="primaryFormSubmit"] {
+    background: linear-gradient(180deg, #2563EB 0%, #1D4ED8 100%) !important;
+    border: 1px solid var(--vf-primary-hover) !important;
     color: #FFFFFF !important;
     border-radius: 8px !important;
     font-weight: 600 !important;
     font-size: 0.86rem !important;
-    box-shadow: 0 1px 2px rgba(37, 99, 235, 0.18) !important;
-    transition: background-color 0.12s ease, box-shadow 0.12s ease !important;
+    box-shadow: 0 1px 3px rgba(29, 78, 216, 0.22) !important;
+    transition: background 0.12s ease, box-shadow 0.12s ease !important;
 }
 .main button[kind="primary"] *,
+.main button[kind="primary"] p,
+.main button[kind="primary"] span,
+.main button[kind="primary"] div,
+section[data-testid="stMain"] button[kind="primary"] *,
+section[data-testid="stMain"] button[kind="primary"] p,
+section[data-testid="stMain"] button[kind="primary"] span,
+section[data-testid="stMain"] button[kind="primary"] div,
 section[data-testid="stMain"] button[data-testid="stBaseButton-primary"] *,
 section[data-testid="stMain"] button[data-testid="stBaseButton-primary"] p,
-section[data-testid="stMain"] button[data-testid="stBaseButton-primary"] span {
-    color: #FFFFFF !important;
-}
-section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"],
-section[data-testid="stSidebar"] button[kind="primary"] {
-    background: var(--vf-primary-soft) !important;
-    border: 1px solid #BFDBFE !important;
-    border-left: 3px solid var(--vf-primary) !important;
-    box-shadow: none !important;
-}
-section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] *,
-section[data-testid="stSidebar"] button[kind="primary"] * {
-    color: var(--vf-primary-hover) !important;
-}
-span[data-baseweb="tag"] {
-    background-color: var(--vf-primary) !important;
-}
-span[data-baseweb="tag"] *,
-span[data-baseweb="tag"] span {
+section[data-testid="stMain"] button[data-testid="stBaseButton-primary"] span,
+section[data-testid="stMain"] button[data-testid="stBaseButton-primary"] div,
+section[data-testid="stMain"] button[data-testid="stBaseButton-primaryFormSubmit"] *,
+section[data-testid="stMain"] button[data-testid="stBaseButton-primaryFormSubmit"] p,
+section[data-testid="stMain"] button[data-testid="stBaseButton-primaryFormSubmit"] span,
+section[data-testid="stMain"] button[data-testid="stBaseButton-primaryFormSubmit"] div,
+div[data-testid="stForm"] button[kind="primaryFormSubmit"] *,
+div[data-testid="stForm"] button[kind="primaryFormSubmit"] p,
+div[data-testid="stForm"] button[kind="primaryFormSubmit"] span,
+div[data-testid="stForm"] button[kind="primaryFormSubmit"] div {
     color: #FFFFFF !important;
 }
 .main button[kind="primary"]:hover,
-button[data-testid="stBaseButton-primary"]:hover {
-    background-color: var(--vf-primary-hover) !important;
-    border-color: var(--vf-primary-hover) !important;
-    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25) !important;
+section[data-testid="stMain"] button[kind="primary"]:hover,
+section[data-testid="stMain"] button[data-testid="stBaseButton-primary"]:hover,
+section[data-testid="stMain"] button[data-testid="stBaseButton-primaryFormSubmit"]:hover,
+div[data-testid="stForm"] button[kind="primaryFormSubmit"]:hover {
+    background: var(--vf-primary-hover) !important;
+    border-color: var(--vf-primary-deep) !important;
+    box-shadow: 0 3px 8px rgba(29, 78, 216, 0.28) !important;
 }
-.main button[kind="secondary"] {
+
+.main button[kind="secondary"],
+section[data-testid="stMain"] button[kind="secondary"],
+section[data-testid="stMain"] button[data-testid="stBaseButton-secondary"],
+section[data-testid="stMain"] button[data-testid="stBaseButton-secondaryFormSubmit"],
+section[data-testid="stMain"] div[data-testid="stDownloadButton"] button {
     background-color: var(--vf-surface) !important;
     border: 1px solid var(--vf-border-strong) !important;
     color: var(--vf-text) !important;
     border-radius: 8px !important;
     font-weight: 500 !important;
     font-size: 0.85rem !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
+    transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease !important;
 }
-.main button[kind="secondary"]:hover {
+.main button[kind="secondary"] *,
+.main button[kind="secondary"] p,
+.main button[kind="secondary"] span,
+section[data-testid="stMain"] button[kind="secondary"] *,
+section[data-testid="stMain"] button[kind="secondary"] p,
+section[data-testid="stMain"] button[kind="secondary"] span,
+section[data-testid="stMain"] button[data-testid="stBaseButton-secondary"] *,
+section[data-testid="stMain"] button[data-testid="stBaseButton-secondary"] p,
+section[data-testid="stMain"] button[data-testid="stBaseButton-secondary"] span,
+section[data-testid="stMain"] button[data-testid="stBaseButton-secondaryFormSubmit"] *,
+section[data-testid="stMain"] div[data-testid="stDownloadButton"] button * {
+    color: var(--vf-text) !important;
+}
+.main button[kind="secondary"]:hover,
+section[data-testid="stMain"] button[kind="secondary"]:hover,
+section[data-testid="stMain"] button[data-testid="stBaseButton-secondary"]:hover,
+section[data-testid="stMain"] button[data-testid="stBaseButton-secondaryFormSubmit"]:hover,
+section[data-testid="stMain"] div[data-testid="stDownloadButton"] button:hover {
     border-color: var(--vf-primary) !important;
-    color: var(--vf-primary) !important;
-    background-color: #F8FAFF !important;
+    color: var(--vf-primary-hover) !important;
+    background-color: var(--vf-primary-soft) !important;
+}
+.main button[kind="secondary"]:hover *,
+section[data-testid="stMain"] button[kind="secondary"]:hover *,
+section[data-testid="stMain"] button[data-testid="stBaseButton-secondary"]:hover *,
+section[data-testid="stMain"] button[data-testid="stBaseButton-secondaryFormSubmit"]:hover *,
+section[data-testid="stMain"] div[data-testid="stDownloadButton"] button:hover * {
+    color: var(--vf-primary-hover) !important;
+}
+
+/* Multiselect Tags */
+span[data-baseweb="tag"],
+div[data-baseweb="tag"] {
+    background-color: var(--vf-primary) !important;
+    border: 1px solid var(--vf-primary-hover) !important;
+    border-radius: 6px !important;
+    color: #FFFFFF !important;
+}
+span[data-baseweb="tag"] *,
+span[data-baseweb="tag"] span,
+span[data-baseweb="tag"] svg,
+div[data-baseweb="tag"] *,
+div[data-baseweb="tag"] span,
+div[data-baseweb="tag"] svg {
+    color: #FFFFFF !important;
+    fill: currentColor !important;
 }
 
 /* Inputs & Selectboxes */
@@ -399,6 +781,12 @@ textarea {
     border-radius: 8px !important;
     border-color: var(--vf-border-strong) !important;
     background-color: var(--vf-surface) !important;
+    color: var(--vf-text) !important;
+}
+div[data-baseweb="input"] input,
+div[data-baseweb="base-input"] input,
+textarea {
+    color: var(--vf-text) !important;
 }
 div[data-baseweb="input"] > div:focus-within,
 div[data-baseweb="select"] > div:focus-within,
@@ -409,14 +797,21 @@ textarea:focus {
 
 /* File Uploader */
 section[data-testid="stFileUploaderDropzone"] {
-    background-color: var(--vf-bg) !important;
+    background-color: var(--vf-bg-alt) !important;
     border: 1.5px dashed var(--vf-border-strong) !important;
     border-radius: 10px !important;
     padding: 0.85rem !important;
 }
 section[data-testid="stFileUploaderDropzone"]:hover {
     border-color: var(--vf-primary) !important;
-    background-color: #F8FAFF !important;
+    background-color: var(--vf-primary-soft) !important;
+}
+
+/* Expanders */
+div[data-testid="stExpander"] {
+    background-color: var(--vf-surface) !important;
+    border: 1px solid var(--vf-border) !important;
+    border-radius: 10px !important;
 }
 
 /* Segmented Tabs */
@@ -461,7 +856,7 @@ div[data-baseweb="tab-highlight"] {
 .vf-decision-DRAFT    { border-left-color: #64748B; }
 
 .vf-risk-box {
-    background: var(--vf-bg);
+    background: var(--vf-bg-alt);
     border: 1px solid var(--vf-border);
     border-radius: 10px;
     padding: 0.75rem 0.9rem;
@@ -471,7 +866,11 @@ div[data-baseweb="tab-highlight"] {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 0.5rem;
     margin-bottom: 0.4rem;
+}
+.vf-risk-hdr .vf-mono {
+    white-space: nowrap;
 }
 .vf-risk-track {
     width: 100%;
@@ -535,7 +934,7 @@ div[data-baseweb="tab-highlight"] {
     font-size: 0.8rem;
 }
 .vf-ev-table th {
-    background: var(--vf-bg);
+    background: var(--vf-bg-alt);
     color: var(--vf-text-muted);
     font-size: 0.69rem;
     font-weight: 700;
@@ -577,7 +976,7 @@ div[data-baseweb="tab-highlight"] {
 .vf-profile-card-blue   { border-top-color: #2563EB; }
 .vf-profile-card-indigo { border-top-color: #1D4ED8; }
 .vf-profile-card-slate  { border-top-color: #64748B; }
-.vf-profile-card-teal   { border-top-color: #64748B; }
+.vf-profile-card-teal   { border-top-color: #0F766E; }
 
 .vf-profile-title {
     font-size: 0.88rem;
@@ -593,7 +992,7 @@ div[data-baseweb="tab-highlight"] {
     align-items: baseline;
     padding: 0.28rem 0;
     border-bottom: 1px dashed #F1F5F9;
-    gap: 0.5rem;
+    gap: 0.75rem;
 }
 .vf-kv-row:last-child { border-bottom: none; }
 .vf-kv-lbl {
@@ -609,7 +1008,8 @@ div[data-baseweb="tab-highlight"] {
     font-weight: 600;
     color: var(--vf-text);
     text-align: right;
-    word-break: break-word;
+    word-break: normal;
+    overflow-wrap: break-word;
 }
 
 .vf-step-card {
@@ -629,6 +1029,7 @@ div[data-baseweb="tab-highlight"] {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
+    flex-wrap: wrap;
     gap: 0.5rem;
     padding-bottom: 0.55rem;
     margin-bottom: 0.6rem;
