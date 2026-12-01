@@ -1,15 +1,17 @@
 """
 Vendor Management Dashboard Page.
 Executive 4-KPI overview, minimal palette-matched analytics charts,
-and Recent Onboarding Runs interactive table.
+Recent Onboarding Runs interactive table, and Admin Vendor Self-Service Invite Link generator.
 """
 
 from __future__ import annotations
 
+import html
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
+import database
 from database import get_db_revision
 from modules.data_cache import (
     get_all_validations_cached,
@@ -19,6 +21,7 @@ from modules.ui_components import (
     compute_risk_score,
     render_kpi_card,
     render_page_header,
+    status_badge,
 )
 
 
@@ -78,6 +81,114 @@ def _build_dashboard_charts(rev: int, approved: int, pending: int, rejected: int
     fig_line.update_yaxes(gridcolor="#E2E8F0", zeroline=False)
     fig_line.update_xaxes(type="category", showgrid=False)
     return fig_donut, fig_line
+
+
+def _render_admin_invite_card() -> None:
+    """Admin-only Vendor Self-Service invite link generator and invitation status log."""
+    with st.container(border=True):
+        st.html(
+            """
+            <div class="vf-invite-box" style="background:#EFF6FF; border:1px solid #BFDBFE; border-radius:10px;
+                 padding:0.85rem 1rem; margin-bottom:0.85rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                    <div>
+                        <strong style="font-size:0.96rem; color:#0F172A;">🔗 Vendor Self-Service Invite Link</strong>
+                        <span style="font-size:0.8rem; color:#475569; margin-left:0.45rem;">
+                            Generate a single-use onboarding link so an external vendor can submit documents directly.
+                        </span>
+                    </div>
+                    <span style="background:#FFFFFF; color:#1D4ED8; border:1px solid #BFDBFE; border-radius:999px;
+                          padding:0.15rem 0.6rem; font-size:0.72rem; font-weight:600;">Admin Only</span>
+                </div>
+            </div>
+            """
+        )
+
+        create_fn = getattr(database, "create_vendor_invitation", None)
+        list_fn = getattr(database, "list_vendor_invitations", None)
+        if not callable(create_fn) or not callable(list_fn):
+            st.info("Vendor invitation backend functions are pending integration in database.py.")
+            return
+
+        c_name, c_email, c_btn = st.columns([1.4, 1.4, 1.2])
+        with c_name:
+            inv_name = st.text_input(
+                "Vendor Name (Optional)",
+                placeholder="e.g. Acme Logistics Pvt Ltd",
+                key="dash_inv_vendor_name",
+            )
+        with c_email:
+            inv_email = st.text_input(
+                "Vendor Email (Optional)",
+                placeholder="e.g. onboarding@acmelogistics.in",
+                key="dash_inv_vendor_email",
+            )
+        with c_btn:
+            st.html("<div style='height:1.72rem;'></div>")
+            if st.button(
+                "Generate Vendor Invite Link",
+                type="primary",
+                width="stretch",
+                key="dash_generate_invite_btn",
+            ):
+                created = create_fn(
+                    vendor_name=inv_name.strip(),
+                    vendor_email=inv_email.strip(),
+                    created_by="Admin",
+                )
+                st.session_state["last_generated_invite"] = created
+
+        last_inv = st.session_state.get("last_generated_invite")
+        if isinstance(last_inv, dict) and last_inv.get("token"):
+            tok = last_inv["token"]
+            rel_link = f"?mode=vendor&token={tok}"
+            full_local_url = f"http://localhost:8501/{rel_link}"
+            st.success(f"Invitation token generated: `{tok}`")
+            l1, l2 = st.columns(2)
+            with l1:
+                st.caption("Query-string invite path (append to your app URL):")
+                st.code(rel_link, language=None)
+            with l2:
+                st.caption("Local shareable URL (open in an incognito / vendor tab):")
+                st.code(full_local_url, language=None)
+
+        invites = list_fn()
+        if invites:
+            st.markdown("**Recent Vendor Invitations**")
+            for inv in invites[:8]:
+                tok = str(inv.get("token") or "")
+                v_name = str(inv.get("vendor_name") or "").strip() or "General Vendor Invite"
+                v_email = str(inv.get("vendor_email") or "").strip()
+                inv_status = str(inv.get("status") or "ACTIVE").upper()
+                app_id = str(inv.get("application_id") or "").strip()
+                created_at = str(inv.get("created_at") or "")[:16]
+
+                email_html = (
+                    f" · <span style='color:#475569;'>{html.escape(v_email)}</span>"
+                    if v_email
+                    else ""
+                )
+                app_html = (
+                    f" · App ID: <span class='vf-mono' style='color:#2563EB; font-weight:600;'>{html.escape(app_id)}</span>"
+                    if app_id
+                    else ""
+                )
+                st.html(
+                    f"""
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;
+                         gap:0.5rem; padding:0.5rem 0.75rem; border:1px solid #E2E8F0; border-radius:8px;
+                         background:#F8FAFC; margin-bottom:0.4rem;">
+                        <div style="font-size:0.82rem; color:#0F172A;">
+                            <span class="vf-mono" style="font-weight:600; color:#1D4ED8;">{html.escape(tok)}</span>
+                            &nbsp;—&nbsp;<strong>{html.escape(v_name)}</strong>{email_html}{app_html}
+                        </div>
+                        <div style="display:flex; align-items:center; gap:0.6rem;">
+                            <span class="vf-mono" style="font-size:0.74rem; color:#64748B;">{html.escape(created_at)}</span>
+                            {status_badge(inv_status)}
+                        </div>
+                    </div>
+                    """
+                )
 
 
 def render_dashboard() -> None:
@@ -177,61 +288,65 @@ def render_dashboard() -> None:
 
         if not filtered:
             st.info("No onboarding runs match the current filter.")
-            return
+        else:
+            status_icon = {
+                "APPROVED": "🟢 APPROVED",
+                "PENDING": "🟡 PENDING",
+                "REJECTED": "🔴 REJECTED",
+                "DRAFT": "⚪ DRAFT",
+            }
+            rows = []
+            for a in filtered[:12]:
+                aid = a["application_id"]
+                r_score = compute_risk_score(val_by_app.get(aid, []), a["status"])
+                rows.append(
+                    {
+                        "Run ID": aid,
+                        "Vendor Name": a.get("legal_name") or "(Unnamed)",
+                        "GSTIN": a.get("gstin") or "—",
+                        "Method": a.get("submission_method") or "Structured Form",
+                        "Risk Score": r_score,
+                        "Status": status_icon.get(a["status"], a["status"]),
+                        "Submitted": str(a.get("created_at") or "")[:10],
+                    }
+                )
 
-        status_icon = {
-            "APPROVED": "🟢 APPROVED",
-            "PENDING": "🟡 PENDING",
-            "REJECTED": "🔴 REJECTED",
-            "DRAFT": "⚪ DRAFT",
-        }
-        rows = []
-        for a in filtered[:12]:
-            aid = a["application_id"]
-            r_score = compute_risk_score(val_by_app.get(aid, []), a["status"])
-            rows.append(
-                {
-                    "Run ID": aid,
-                    "Vendor Name": a.get("legal_name") or "(Unnamed)",
-                    "GSTIN": a.get("gstin") or "—",
-                    "Method": a.get("submission_method") or "Structured Form",
-                    "Risk Score": r_score,
-                    "Status": status_icon.get(a["status"], a["status"]),
-                    "Submitted": str(a.get("created_at") or "")[:10],
-                }
+            df_runs = pd.DataFrame(rows)
+            event = st.dataframe(
+                df_runs,
+                width="stretch",
+                hide_index=True,
+                on_select="rerun",
+                selection_mode="single-row",
+                key="dash_runs_table",
+                column_config={
+                    "Run ID": st.column_config.TextColumn("Run ID", width="small"),
+                    "Vendor Name": st.column_config.TextColumn("Vendor Name", width="medium"),
+                    "GSTIN": st.column_config.TextColumn("Tax ID / GSTIN", width="small"),
+                    "Risk Score": st.column_config.ProgressColumn(
+                        "Risk Score",
+                        min_value=0,
+                        max_value=100,
+                        format="%d / 100",
+                        width="small",
+                    ),
+                    "Status": st.column_config.TextColumn("Decision", width="small"),
+                    "Submitted": st.column_config.TextColumn("Date", width="small"),
+                },
             )
 
-        df_runs = pd.DataFrame(rows)
-        event = st.dataframe(
-            df_runs,
-            width="stretch",
-            hide_index=True,
-            on_select="rerun",
-            selection_mode="single-row",
-            key="dash_runs_table",
-            column_config={
-                "Run ID": st.column_config.TextColumn("Run ID", width="small"),
-                "Vendor Name": st.column_config.TextColumn("Vendor Name", width="medium"),
-                "GSTIN": st.column_config.TextColumn("Tax ID / GSTIN", width="small"),
-                "Risk Score": st.column_config.ProgressColumn(
-                    "Risk Score",
-                    min_value=0,
-                    max_value=100,
-                    format="%d / 100",
-                    width="small",
-                ),
-                "Status": st.column_config.TextColumn("Decision", width="small"),
-                "Submitted": st.column_config.TextColumn("Date", width="small"),
-            },
-        )
+            sel_rows = event.selection.rows if hasattr(event, "selection") else []
+            if sel_rows:
+                picked_id = rows[sel_rows[0]]["Run ID"]
+                st.button(
+                    f"Inspect {picked_id} in Applications →",
+                    type="primary",
+                    key="dash_inspect_sel_btn",
+                    on_click=_go_to_app,
+                    args=(picked_id,),
+                )
 
-        sel_rows = event.selection.rows if hasattr(event, "selection") else []
-        if sel_rows:
-            picked_id = rows[sel_rows[0]]["Run ID"]
-            st.button(
-                f"Inspect {picked_id} in Applications →",
-                type="primary",
-                key="dash_inspect_sel_btn",
-                on_click=_go_to_app,
-                args=(picked_id,),
-            )
+    # 4. ADMIN-ONLY VENDOR SELF-SERVICE INVITE LINK GENERATOR
+    if st.session_state.get("user_role") == "Admin":
+        st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
+        _render_admin_invite_card()
