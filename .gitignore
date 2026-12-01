@@ -4,11 +4,11 @@ __pycache__/
 .env
 .streamlit/secrets.toml
 data/run_history.json
+data/vendorflow.db
 data/uploads/*
 !data/uploads/.gitkeep
 
 # Interview guides and internal scripts
 *INTERVIEW*
 *interview*
-*.pdf
 scripts/generate_interview_pdf.py
