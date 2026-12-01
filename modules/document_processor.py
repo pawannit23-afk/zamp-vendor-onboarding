@@ -16,6 +16,56 @@ from pypdf import PdfReader
 
 from config import ALLOWED_EXTENSIONS, MAX_FILE_SIZE_BYTES, UPLOAD_DIR
 
+_OCR_ENGINE = None
+
+
+def _get_ocr_engine():
+    """Lazy-loads RapidOCR once per process for offline image/scanned-PDF OCR."""
+    global _OCR_ENGINE
+    if _OCR_ENGINE is None:
+        try:
+            from rapidocr_onnxruntime import RapidOCR
+            _OCR_ENGINE = RapidOCR()
+        except Exception:
+            _OCR_ENGINE = False
+    return _OCR_ENGINE if _OCR_ENGINE is not False else None
+
+
+def _run_ocr_on_image_bytes(image_bytes: bytes) -> str:
+    """Runs offline RapidOCR on raw PNG/JPG bytes and returns extracted text."""
+    engine = _get_ocr_engine()
+    if engine is None or not image_bytes:
+        return ""
+    try:
+        result, _ = engine(image_bytes)
+        if not result:
+            return ""
+        lines = [str(item[1]).strip() for item in result if len(item) >= 2 and str(item[1]).strip()]
+        return "\n".join(lines).strip()
+    except Exception:
+        return ""
+
+
+def _render_pdf_pages_for_ocr(file_bytes: bytes, max_pages: int = 3) -> str:
+    """Renders scanned PDF pages to PNG via PyMuPDF and runs offline OCR."""
+    try:
+        import fitz  # PyMuPDF
+    except Exception:
+        return ""
+    ocr_chunks = []
+    try:
+        doc = fitz.open(stream=file_bytes, filetype="pdf")
+        for idx in range(min(len(doc), max_pages)):
+            page = doc[idx]
+            pix = page.get_pixmap(dpi=180)
+            page_text = _run_ocr_on_image_bytes(pix.tobytes("png"))
+            if page_text:
+                ocr_chunks.append(page_text)
+        doc.close()
+    except Exception:
+        return ""
+    return "\n".join(ocr_chunks).strip()
+
 
 def sanitize_filename(filename: str) -> str:
     base = os.path.basename(filename or "document")
@@ -67,6 +117,9 @@ def extract_document_content(filename: str, file_bytes: bytes) -> Tuple[bool, st
                 chunks.append(page.extract_text() or "")
             text = "\n".join(chunks).strip()
             if not text:
+                ocr_text = _render_pdf_pages_for_ocr(file_bytes)
+                if ocr_text:
+                    return True, ocr_text, f"OCR extracted {len(ocr_text)} characters from scanned PDF."
                 return (
                     False,
                     "",
@@ -80,7 +133,13 @@ def extract_document_content(filename: str, file_bytes: bytes) -> Tuple[bool, st
         try:
             with Image.open(io.BytesIO(file_bytes)) as img:
                 img.verify()
-            return True, "", "Image verified and ready for visual inspection."
+            ocr_text = _run_ocr_on_image_bytes(file_bytes)
+            note = (
+                f"Image verified; OCR extracted {len(ocr_text)} characters."
+                if ocr_text
+                else "Image verified and ready for visual inspection."
+            )
+            return True, ocr_text, note
         except Exception as exc:
             return False, "", f"We could not open this image file ({type(exc).__name__})."
 

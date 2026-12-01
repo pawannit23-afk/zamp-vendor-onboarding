@@ -384,6 +384,17 @@ def validate_documents_and_consistency(
                 if form_pan and doc_pans and form_pan not in doc_pans:
                     conflicts.append(f"Form PAN ({form_pan}) conflicts with PAN found on PAN document ({', '.join(sorted(doc_pans))})")
 
+            if doc.get("classified_type") == "Cancelled Cheque / Bank Proof" and doc.get("extracted_text"):
+                cheque_txt = doc["extracted_text"].upper()
+                form_ifsc = str(app_data.get("ifsc_code", "")).strip().upper()
+                doc_ifscs = set(re.findall(r"\b([A-Z]{4}0[A-Z0-9]{6})\b", cheque_txt))
+                if form_ifsc and doc_ifscs and form_ifsc not in doc_ifscs:
+                    conflicts.append(f"Form IFSC ({form_ifsc}) conflicts with IFSC found on Cancelled Cheque ({', '.join(sorted(doc_ifscs))})")
+                form_acct = re.sub(r"\s+", "", str(app_data.get("bank_account_number", "")).strip())
+                doc_accts = set(re.findall(r"\b([0-9]{9,18})\b", cheque_txt))
+                if form_acct and doc_accts and form_acct not in doc_accts:
+                    conflicts.append(f"Form Bank Account ({form_acct}) conflicts with account number found on Cancelled Cheque ({', '.join(sorted(doc_accts))})")
+
             if doc.get("classified_type") == "GST Certificate" and doc.get("extracted_text"):
                 name_m = re.search(r"(?:Legal Name(?:\s+of\s+Business)?)\s*[:.-]?\s*([A-Za-z0-9\s.,&'-]+)", doc["extracted_text"], re.IGNORECASE)
                 if name_m and form_name:

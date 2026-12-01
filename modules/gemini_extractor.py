@@ -180,13 +180,17 @@ def _extract_with_groq(
 
         if text:
             user_parts.append({"type": "text", "text": f"--- DOCUMENT: {fname} ---\n{text[:12000]}"})
-        elif ftype in ("PNG", "JPG", "JPEG") and storage_path and os.path.exists(storage_path):
-            with open(storage_path, "rb") as f:
-                b64 = base64.b64encode(f.read()).decode("utf-8")
-            mime = "image/png" if ftype == "PNG" else "image/jpeg"
-            user_parts.append({"type": "text", "text": f"--- IMAGE DOCUMENT: {fname} ---"})
-            user_parts.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}})
-            has_images = True
+        if ftype in ("PNG", "JPG", "JPEG"):
+            raw_bytes = doc.get("file_blob")
+            if not raw_bytes and storage_path and os.path.exists(storage_path):
+                with open(storage_path, "rb") as f:
+                    raw_bytes = f.read()
+            if raw_bytes:
+                b64 = base64.b64encode(bytes(raw_bytes)).decode("utf-8")
+                mime = "image/png" if ftype == "PNG" else "image/jpeg"
+                user_parts.append({"type": "text", "text": f"--- IMAGE DOCUMENT: {fname} ---"})
+                user_parts.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}})
+                has_images = True
 
     models_to_try = [GROQ_VISION_MODEL] if has_images else GROQ_FALLBACK_MODELS
     last_err = ""
@@ -258,14 +262,17 @@ def extract_vendor_information_with_gemini(
         if text:
             contents.append(f"--- DOCUMENT: {fname} ---\n{text[:12000]}")
             has_input = True
-        elif ftype in ("PNG", "JPG", "JPEG") and storage_path and os.path.exists(storage_path):
+        if ftype in ("PNG", "JPG", "JPEG"):
             try:
-                mime = "image/png" if ftype == "PNG" else "image/jpeg"
-                with open(storage_path, "rb") as f:
-                    img_bytes = f.read()
-                contents.append(f"--- IMAGE DOCUMENT: {fname} ---")
-                contents.append(types.Part.from_bytes(data=img_bytes, mime_type=mime))
-                has_input = True
+                img_bytes = doc.get("file_blob")
+                if not img_bytes and storage_path and os.path.exists(storage_path):
+                    with open(storage_path, "rb") as f:
+                        img_bytes = f.read()
+                if img_bytes:
+                    mime = "image/png" if ftype == "PNG" else "image/jpeg"
+                    contents.append(f"--- IMAGE DOCUMENT: {fname} ---")
+                    contents.append(types.Part.from_bytes(data=bytes(img_bytes), mime_type=mime))
+                    has_input = True
             except Exception:
                 pass
 
