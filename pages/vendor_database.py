@@ -126,7 +126,7 @@ def render_vendor_database() -> None:
                 with col_btn:
                     btn_lbl = "Viewing ✓" if is_sel else "View →"
                     btn_type = "primary" if is_sel else "secondary"
-                    if st.button(btn_lbl, key=f"vd_pick_{vid}", type=btn_type, use_container_width=True):
+                    if st.button(btn_lbl, key=f"vd_pick_{vid}", type=btn_type, width="stretch"):
                         st.session_state["vd_selected_id"] = vid
                         st.rerun()
 
@@ -193,7 +193,7 @@ def render_vendor_database() -> None:
                 with rc2:
                     st.markdown(f"<div style='padding-top:0.25rem;'>{status_badge(ra['status'])}</div>", unsafe_allow_html=True)
                 with rc3:
-                    if st.button("Open Review →", key=f"vd_open_app_{raid}", use_container_width=True):
+                    if st.button("Open Review →", key=f"vd_open_app_{raid}", width="stretch"):
                         st.session_state["selected_application_id"] = raid
                         st.session_state["current_page"] = "Applications"
                         st.rerun()

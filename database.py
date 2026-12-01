@@ -31,12 +31,17 @@ def mask_account_number(account_number: str) -> str:
     return ("*" * (len(cleaned) - 4)) + cleaned[-4:]
 
 
+_INITIALIZED_DBS: set[str] = set()
+
+
 @contextmanager
 def get_connection(db_path: str = DB_PATH) -> Generator[sqlite3.Connection, None, None]:
-    os.makedirs(os.path.dirname(db_path), exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.abspath(db_path)), exist_ok=True)
     conn = sqlite3.connect(db_path, timeout=15.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
+    conn.execute("PRAGMA journal_mode = WAL;")
+    conn.execute("PRAGMA synchronous = NORMAL;")
     try:
         yield conn
         conn.commit()
@@ -48,8 +53,11 @@ def get_connection(db_path: str = DB_PATH) -> Generator[sqlite3.Connection, None
 
 
 def init_db(db_path: str = DB_PATH) -> None:
-    """Creates all required SQLite tables if they do not exist."""
-    os.makedirs(DATA_DIR, exist_ok=True)
+    """Creates all required SQLite tables once per process per database path."""
+    abs_path = os.path.abspath(db_path)
+    if abs_path in _INITIALIZED_DBS and os.path.exists(abs_path):
+        return
+    os.makedirs(os.path.dirname(abs_path), exist_ok=True)
     with get_connection(db_path) as conn:
         conn.executescript(
             """
@@ -188,6 +196,7 @@ def init_db(db_path: str = DB_PATH) -> None:
             );
             """
         )
+    _INITIALIZED_DBS.add(abs_path)
 
 
 def get_setting(key: str, default: Any = None, db_path: str = DB_PATH) -> Any:

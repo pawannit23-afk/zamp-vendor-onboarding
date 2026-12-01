@@ -129,7 +129,7 @@ def render_new_application() -> None:
             with sc1:
                 selected_sc = st.selectbox("Choose test scenario", list(scenarios.keys()), key="demo_sc_pick", label_visibility="collapsed")
             with sc2:
-                if st.button("⚡ Load Scenario", type="secondary", use_container_width=True, key="load_sc_btn"):
+                if st.button("⚡ Load Scenario", type="secondary", width="stretch", key="load_sc_btn"):
                     sc_data = scenarios[selected_sc]
                     for k, v in sc_data.items():
                         if k != "docs":

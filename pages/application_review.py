@@ -177,7 +177,7 @@ def render_application_review() -> None:
                         "Date": str(ca.get("updated_at") or ca.get("created_at"))[:10],
                     }
                 )
-            st.dataframe(pd.DataFrame(conf_rows), use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame(conf_rows), width="stretch", hide_index=True)
 
     # APPLICATION SELECTOR
     app_ids = [a["application_id"] for a in apps]
@@ -212,7 +212,7 @@ def render_application_review() -> None:
 
     with sel_col2:
         st.markdown("<div style='height:1.75rem;'></div>", unsafe_allow_html=True)
-        if st.button("Re-Run Live Pipeline", type="primary", use_container_width=True, key="rerun_pipeline_btn"):
+        if st.button("Re-Run Live Pipeline", type="primary", width="stretch", key="rerun_pipeline_btn"):
             timeline_placeholder = st.empty()
             streamed_logs = []
 
@@ -318,7 +318,7 @@ def render_application_review() -> None:
                     if c["upload_status"] == "Uploaded" and fname and fname != "-":
                         is_active = st.session_state.get(preview_key) == fname
                         btn_lbl = f"👁️ Close {fname}" if is_active else f"📄 {fname}"
-                        if st.button(btn_lbl, key=f"open_doc_{selected_id}_{idx}", use_container_width=True):
+                        if st.button(btn_lbl, key=f"open_doc_{selected_id}_{idx}", width="stretch"):
                             if is_active:
                                 st.session_state.pop(preview_key, None)
                             else:
@@ -344,7 +344,7 @@ def render_application_review() -> None:
                                 data=fb.read(),
                                 file_name=d_obj["file_name"],
                                 key=f"dl_doc_{selected_id}_{active_fname}",
-                                use_container_width=True,
+                                width="stretch",
                             )
                 if d_obj.get("file_type") in ("PNG", "JPG", "JPEG") and d_obj.get("storage_path") and os.path.exists(d_obj["storage_path"]):
                     st.image(d_obj["storage_path"], width=480)
@@ -461,7 +461,7 @@ def render_application_review() -> None:
                     if v.get("value") is not None or v.get("requires_human_confirmation")
                 ]
                 if rows:
-                    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+                    st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
             else:
                 st.info("Submitted via Structured Registration Form.")
 
@@ -525,7 +525,7 @@ def render_application_review() -> None:
 
                 act1, act2, act3, act4, act5 = st.columns(5)
                 with act1:
-                    if st.button("Mark Reviewed", use_container_width=True, key=f"act_reviewed_{selected_id}"):
+                    if st.button("Mark Reviewed", width="stretch", key=f"act_reviewed_{selected_id}"):
                         upd = dict(app_row)
                         upd["assigned_reviewer"] = "Procurement Officer (Reviewed)"
                         upsert_application(upd)
@@ -533,7 +533,7 @@ def render_application_review() -> None:
                         st.success("Marked as reviewed.")
                         st.rerun()
                 with act2:
-                    if st.button("Request Info", use_container_width=True, key=f"act_req_info_{selected_id}"):
+                    if st.button("Request Info", width="stretch", key=f"act_req_info_{selected_id}"):
                         upd = dict(app_row)
                         upd["status"] = "PENDING"
                         upd["decision_reason"] = rev_note or "Additional information requested."
@@ -541,7 +541,7 @@ def render_application_review() -> None:
                         append_decision_history(selected_id, app_row["status"], "PENDING", "Reviewer Action", "Procurement Officer", upd["decision_reason"])
                         st.rerun()
                 with act3:
-                    if st.button("Escalate", use_container_width=True, key=f"act_escalate_{selected_id}"):
+                    if st.button("Escalate", width="stretch", key=f"act_escalate_{selected_id}"):
                         upd = dict(app_row)
                         upd["status"] = "PENDING"
                         upd["assigned_reviewer"] = "Compliance Escalation Team"
@@ -550,7 +550,7 @@ def render_application_review() -> None:
                         append_decision_history(selected_id, app_row["status"], "PENDING", "Escalation", "Procurement Officer", upd["decision_reason"])
                         st.rerun()
                 with act4:
-                    if st.button("Approve Vendor", type="primary", use_container_width=True, key=f"act_approve_{selected_id}"):
+                    if st.button("Approve Vendor", type="primary", width="stretch", key=f"act_approve_{selected_id}"):
                         if has_unresolved_checks and (not override_confirm or not rev_note.strip()):
                             st.error("Check Authorization Override and enter a reason to approve with unresolved checks.")
                         else:
@@ -572,7 +572,7 @@ def render_application_review() -> None:
                             st.success("Approved and added to Vendor Directory.")
                             st.rerun()
                 with act5:
-                    if st.button("Reject", use_container_width=True, key=f"act_reject_{selected_id}"):
+                    if st.button("Reject", width="stretch", key=f"act_reject_{selected_id}"):
                         if not rev_note.strip():
                             st.error("Please enter a rejection reason.")
                         else:
@@ -594,7 +594,7 @@ def render_application_review() -> None:
             f_msg = st.text_area("Email Body", value=app_row.get("followup_message", ""), height=160, key=f"followup_msg_edit_{selected_id}")
             fc1, fc2 = st.columns(2)
             with fc1:
-                if st.button("Mark Ready to Send", type="primary", use_container_width=True, key=f"mark_ready_btn_{selected_id}"):
+                if st.button("Mark Ready to Send", type="primary", width="stretch", key=f"mark_ready_btn_{selected_id}"):
                     upd = dict(app_row)
                     upd["followup_subject"] = f_subj
                     upd["followup_message"] = f_msg
@@ -608,12 +608,12 @@ def render_application_review() -> None:
                     file_name=f"{selected_id}_followup.txt",
                     mime="text/plain",
                     key=f"dl_msg_{selected_id}",
-                    use_container_width=True,
+                    width="stretch",
                 )
 
         if history:
             with st.expander("Decision Audit History", expanded=False):
-                st.dataframe(pd.DataFrame(history), use_container_width=True, hide_index=True)
+                st.dataframe(pd.DataFrame(history), width="stretch", hide_index=True)
 
 
     # ---------------- TAB 2: 12-STAGE EXECUTION TIMELINE ----------------

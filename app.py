@@ -25,9 +25,16 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+
+@st.cache_resource(show_spinner=False)
+def _bootstrap_platform() -> bool:
+    init_db()
+    seed_initial_sample_data_if_empty()
+    return True
+
+
 load_css()
-init_db()
-seed_initial_sample_data_if_empty()
+_bootstrap_platform()
 
 NAV_ITEMS = [
     ("Dashboard", "📊  Dashboard"),
@@ -46,8 +53,16 @@ with st.sidebar:
     st.markdown(
         f"""
         <div class="vf-brand">
-            <p class="vf-brand-title">🏢 {APP_NAME}</p>
-            <p class="vf-brand-sub">{APP_SUBTITLE}</p>
+            <div class="vf-brand-row">
+                <div class="vf-brand-logo">🏢</div>
+                <div>
+                    <p class="vf-brand-title">{APP_NAME}</p>
+                    <p class="vf-brand-sub">{APP_SUBTITLE}</p>
+                </div>
+            </div>
+            <div class="vf-live-pill">
+                <span class="vf-live-dot"></span> 12-Stage Engine Online
+            </div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -55,19 +70,19 @@ with st.sidebar:
 
     for key, label in NAV_ITEMS:
         is_active = st.session_state["current_page"] == key
-        if st.button(label, type="primary" if is_active else "secondary", use_container_width=True, key=f"nav_{key}"):
+        if st.button(label, type="primary" if is_active else "secondary", width="stretch", key=f"nav_{key}"):
             st.session_state["current_page"] = key
             st.rerun()
 
-    st.markdown("<div style='height:3rem;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:2.5rem;'></div>", unsafe_allow_html=True)
     st.divider()
 
     with st.expander("Help & Support", expanded=False):
         st.caption(
             "1. **New Application** — submit a vendor or load a sample.\n"
-            "2. **Applications** — watch the verification pipeline and review decisions.\n"
+            "2. **Applications** — inspect 3-step checks and review decisions.\n"
             "3. **Vendor Directory** — search approved vendors.\n"
-            "4. **Settings** — paste your free Groq API key to enable AI extraction."
+            "4. **Settings** — configure AI extraction and authenticity APIs."
         )
 
     st.caption(f"**Role:** Procurement Officer\n\nVersion {APP_VERSION}")
