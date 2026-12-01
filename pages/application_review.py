@@ -111,20 +111,19 @@ def _render_kv_card(title: str, rows: List[Tuple[str, str]], color_variant: str)
         f"</div>"
         for k, val in rows
     )
-    st.markdown(
+    st.html(
         f"""
         <div class="vf-profile-card vf-profile-card-{color_variant}">
             <div class="vf-profile-title">{html.escape(title)}</div>
             {rows_html}
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
 def _render_step_scorecard(step_num: int, title: str, subtitle: str, items: list) -> None:
     if not items:
-        st.markdown(
+        st.html(
             f"""
             <div class="vf-step-card vf-step-card-{step_num}">
                 <div class="vf-step-card-hdr">
@@ -136,8 +135,7 @@ def _render_step_scorecard(step_num: int, title: str, subtitle: str, items: list
                 </div>
                 <p style="font-size:0.8rem; color:#64748B;">No checks recorded yet.</p>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
         return
 
@@ -162,7 +160,7 @@ def _render_step_scorecard(step_num: int, title: str, subtitle: str, items: list
             f'</div>'
         )
 
-    st.markdown(
+    st.html(
         f"""
         <div class="vf-step-card vf-step-card-{step_num}">
             <div class="vf-step-card-hdr">
@@ -174,8 +172,7 @@ def _render_step_scorecard(step_num: int, title: str, subtitle: str, items: list
             </div>
             {rows_html}
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
@@ -282,17 +279,16 @@ def render_application_review() -> None:
 
     # 2. MASTER-DETAIL HEADER STRIP
     with st.container(border=True):
-        hdr_l, hdr_r = st.columns([3.2, 1.1])
+        hdr_l, hdr_r = st.columns([3.4, 1.0])
         with hdr_l:
-            st.markdown(
-                f"#### Master-Detail Inspection — **{app_row['legal_name'] or '(Unnamed)'}** "
-                f"<span class='vf-mono' style='font-size:0.85rem; color:#64748B;'>({selected_id})</span>",
-                unsafe_allow_html=True,
+            st.html(
+                f"<h4 style='margin:0;'>Master-Detail Inspection — <strong>{html.escape(app_row['legal_name'] or '(Unnamed)')}</strong> "
+                f"<span class='vf-mono' style='font-size:0.84rem; color:#64748B;'>({selected_id})</span></h4>"
             )
         with hdr_r:
-            rerun_clicked = st.button("⚡ Re-Run Pipeline", type="primary", width="stretch", key="rerun_pipeline_btn")
+            rerun_clicked = st.button("⚡ Re-Run", type="primary", width="stretch", key="rerun_pipeline_btn")
 
-        st.markdown(
+        st.html(
             f"""
             <div class="vf-app-meta-strip">
                 <div class="vf-meta-item">
@@ -316,8 +312,7 @@ def render_application_review() -> None:
                     <span>{status_badge(app_row['status'])}</span>
                 </div>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
 
     if rerun_clicked:
@@ -339,12 +334,12 @@ def render_application_review() -> None:
         )
         st.rerun()
 
-    # 3. MASTER-DETAIL 4 TABBED VIEWS
+    # 3. MASTER-DETAIL 4 TABBED VIEWS (concise labels prevent tab overflow arrows)
     tab_val, tab_docs, tab_comm, tab_audit = st.tabs(
         [
-            "⚖️ Validation Breakdown",
-            "📄 Uploaded Documents",
-            "✉️ Communication Draft",
+            "⚖️ Validation",
+            "📄 Documents",
+            "✉️ Communication",
             "⚡ Audit Timeline",
         ]
     )

@@ -54,7 +54,7 @@ def _build_analytics_charts(rev: int, include_samples: bool, apps: list, validat
         font=dict(color="#475569"),
     )
     fig2.update_yaxes(gridcolor="#E2E8F0", zeroline=False)
-    fig2.update_xaxes(showgrid=False)
+    fig2.update_xaxes(type="category", showgrid=False)
 
     fig3 = None
     if dur_items:
@@ -87,6 +87,7 @@ def _build_analytics_charts(rev: int, include_samples: bool, apps: list, validat
             font=dict(color="#475569"),
         )
         fig4.update_xaxes(gridcolor="#E2E8F0", zeroline=False)
+        fig4.update_yaxes(automargin=True)
 
     return fig1, fig2, fig3, fig4
 
@@ -105,7 +106,7 @@ def render_analytics() -> None:
         c_chk, c_meta = st.columns([2.5, 1.5])
         with c_chk:
             include_samples = st.checkbox(
-                "Include pre-loaded sample data in metrics (uncheck for live submissions only)",
+                "Include sample data in analytics",
                 value=True,
                 key="analytics_include_samples",
             )

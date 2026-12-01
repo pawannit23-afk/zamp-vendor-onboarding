@@ -72,7 +72,7 @@ def _set_page(page_key: str) -> None:
 
 # ---------------- LEFT SIDEBAR ----------------
 with st.sidebar:
-    st.markdown(
+    st.html(
         f"""
         <div class="vf-brand">
             <div class="vf-brand-row">
@@ -83,12 +83,11 @@ with st.sidebar:
                 </div>
             </div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
     for section_title, items in NAV_SECTIONS:
-        st.markdown(f'<div class="vf-nav-section">{section_title}</div>', unsafe_allow_html=True)
+        st.html(f'<div class="vf-nav-section">{section_title}</div>')
         for key, label in items:
             is_active = st.session_state["current_page"] == key
             st.button(
@@ -100,7 +99,7 @@ with st.sidebar:
                 args=(key,),
             )
 
-    st.markdown("<div style='height:1.25rem;'></div>", unsafe_allow_html=True)
+    st.html("<div style='height:1rem;'></div>")
 
     # Compact System Status Widget
     db_ok = os.path.exists(DB_PATH)
@@ -108,7 +107,7 @@ with st.sidebar:
     db_pill = status_badge("Connected" if db_ok else "Missing")
     ai_pill = status_badge("Active" if ai_ok else "Rule Fallback")
 
-    st.markdown(
+    st.html(
         f"""
         <div class="vf-sys-widget">
             <div class="vf-sys-title">System Status</div>
@@ -124,8 +123,7 @@ with st.sidebar:
                 Role: Procurement Officer · <span class="vf-mono">v{APP_VERSION}</span>
             </div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 # ---------------- LAZY PAGE ROUTING ----------------

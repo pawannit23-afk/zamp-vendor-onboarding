@@ -138,7 +138,7 @@ def _render_doc_slot(slot_key: str, is_req: bool) -> None:
 
 
 def _render_live_split_workspace(run_res: Dict[str, Any]) -> None:
-    """Renders the 60/40 Two-Column Split Live Run Workspace."""
+    """Renders the 60/40 Two-Column Split Live Run Workspace + full-width Side-by-Side Evidence."""
     app_rec = run_res["application"]
     docs = run_res["documents"]
     validations = run_res["validations"]
@@ -146,17 +146,17 @@ def _render_live_split_workspace(run_res: Dict[str, Any]) -> None:
     followup = run_res["followup"]
     logs = run_res["logs"]
 
-    top_l, top_r = st.columns([3, 1.5])
+    top_l, top_r = st.columns([2.8, 2.0])
     with top_l:
-        st.markdown(
-            f"#### ⚡ Live Verification Run — <span class='vf-mono'>{app_rec['application_id']}</span>",
-            unsafe_allow_html=True,
+        st.html(
+            f"<h4 style='margin:0;'>⚡ Live Verification Run · "
+            f"<span class='vf-mono' style='font-size:0.95rem; color:#2563EB;'>{app_rec['application_id']}</span></h4>"
         )
     with top_r:
         b_open, b_new = st.columns(2)
         with b_open:
             st.button(
-                "Full Review →",
+                "Full Review",
                 type="primary",
                 width="stretch",
                 key="live_open_review_btn",
@@ -165,7 +165,7 @@ def _render_live_split_workspace(run_res: Dict[str, Any]) -> None:
             )
         with b_new:
             st.button(
-                "New Vendor",
+                "New Run",
                 width="stretch",
                 key="live_reset_btn",
                 on_click=_reset_new_app,
@@ -177,10 +177,11 @@ def _render_live_split_workspace(run_res: Dict[str, Any]) -> None:
     with left_col:
         with st.container(border=True):
             total_ms = round(sum(float(l.get("duration_ms", 0.0) or 0.0) for l in logs), 1)
-            st.markdown(
-                f"**Execution Pipeline ({len(logs)} Stages)** · "
-                f"<span class='vf-mono' style='font-size:0.8rem; color:#64748B;'>Total: {total_ms} ms</span>",
-                unsafe_allow_html=True,
+            st.html(
+                f"<div style='font-weight:700; font-size:0.95rem; color:#0F172A;'>"
+                f"Execution Pipeline ({len(logs)} Stages) &nbsp;·&nbsp; "
+                f"<span class='vf-mono' style='font-size:0.8rem; color:#64748B;'>{total_ms} ms total</span>"
+                f"</div>"
             )
             st.divider()
             for stage in logs:
@@ -195,10 +196,14 @@ def _render_live_split_workspace(run_res: Dict[str, Any]) -> None:
             risk_score = compute_risk_score(validations, decision["status"])
             render_risk_meter(risk_score)
 
-            st.markdown("**Side-by-Side Evidence**")
-            render_evidence_table(app_rec, docs, validations)
-
-            st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
+            passed_n = sum(1 for v in validations if v.get("result") == "PASS")
+            flagged_n = len(validations) - passed_n
+            st.html(
+                f"<div style='display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.75rem;'>"
+                f"{status_badge(f'Passed: {passed_n}')}"
+                f"{status_badge(f'Flagged: {flagged_n}' if flagged_n else 'Zero Issues')}"
+                f"</div>"
+            )
 
             if decision["status"] == "APPROVED":
                 erp_payload = {
@@ -213,7 +218,7 @@ def _render_live_split_workspace(run_res: Dict[str, Any]) -> None:
                 }
                 with st.container(border=True):
                     st.markdown("**ERP Vendor Master Export Ready**")
-                    st.caption("All deterministic and authenticity rules passed. Ready to sync to ERP.")
+                    st.caption("All deterministic & authenticity rules cleared.")
                     st.code(json.dumps(erp_payload, indent=2), language="json")
                     st.download_button(
                         "⬇ Export ERP JSON",
@@ -226,8 +231,8 @@ def _render_live_split_workspace(run_res: Dict[str, Any]) -> None:
             else:
                 with st.container(border=True):
                     st.markdown('<div class="vf-followup-anchor"></div>', unsafe_allow_html=True)
-                    st.markdown("**Automated Vendor Follow-Up Draft**")
-                    st.caption(f"Addressed to `{app_rec.get('contact_email') or 'vendor contact'}`")
+                    st.markdown("**Automated Follow-Up Draft**")
+                    st.caption(f"To: `{app_rec.get('contact_email') or 'vendor contact'}`")
                     st.markdown(f"**Subject:** {followup.get('subject', '')}")
                     st.text_area(
                         "Follow-up Body",
@@ -236,6 +241,11 @@ def _render_live_split_workspace(run_res: Dict[str, Any]) -> None:
                         key=f"live_followup_{app_rec['application_id']}",
                         label_visibility="collapsed",
                     )
+
+    # Full-width Side-by-Side Evidence Comparison below the split so all 4 columns breathe cleanly
+    with st.container(border=True):
+        st.markdown("**Side-by-Side Evidence Comparison**")
+        render_evidence_table(app_rec, docs, validations)
 
 
 def render_new_application() -> None:
@@ -251,7 +261,7 @@ def render_new_application() -> None:
     # PROMINENT LOAD DEMO SCENARIO BAR
     scenarios = _load_sample_scenarios()
     if scenarios:
-        st.markdown(
+        st.html(
             """
             <div class="vf-demo-bar">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
@@ -263,10 +273,9 @@ def render_new_application() -> None:
                     </div>
                 </div>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
-        sc1, sc2 = st.columns([3.2, 1.1])
+        sc1, sc2 = st.columns([3.4, 1.0])
         with sc1:
             selected_sc = st.selectbox(
                 "Choose demo scenario",
@@ -275,7 +284,7 @@ def render_new_application() -> None:
                 label_visibility="collapsed",
             )
         with sc2:
-            if st.button("Load Scenario →", type="primary", width="stretch", key="load_sc_btn"):
+            if st.button("Load Demo", type="primary", width="stretch", key="load_sc_btn"):
                 sc_data = scenarios[selected_sc]
                 for k, v in sc_data.items():
                     if k != "docs":
@@ -300,13 +309,13 @@ def render_new_application() -> None:
         _render_live_split_workspace(st.session_state["live_run_result"])
         return
 
-    # 5-Step Progress Bar
+    # 5-Step Progress Bar (concise labels to prevent ellipsis truncation)
     step_labels = [
-        "1. Company Profile",
-        "2. Tax & Legal",
-        "3. Banking Details",
-        "4. Document Uploads",
-        "5. Review & Run",
+        "1. Company",
+        "2. Tax",
+        "3. Banking",
+        "4. Docs",
+        "5. Review",
     ]
     step_cols = st.columns(5)
     for idx, lbl in enumerate(step_labels, start=1):
@@ -587,7 +596,7 @@ def render_new_application() -> None:
                     upsert_application(draft_rec)
                     st.success(f"Draft saved (`{draft_rec['application_id']}`).")
         with b3:
-            if st.button("⚡ Submit & Run Live Verification", type="primary", width="stretch", key="submit_app_btn"):
+            if st.button("⚡ Submit & Verify", type="primary", width="stretch", key="submit_app_btn"):
                 if not has_any_core_input:
                     st.error("Empty submission: Please enter vendor details or upload documents before submitting.")
                 else:

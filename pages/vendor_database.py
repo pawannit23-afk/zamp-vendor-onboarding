@@ -37,14 +37,13 @@ def _render_kv_card(title: str, rows: List[Tuple[str, str]], color_variant: str,
             f'<span class="{cls}">{html.escape(str(val or "—"))}</span>'
             f"</div>"
         )
-    st.markdown(
+    st.html(
         f"""
         <div class="vf-profile-card vf-profile-card-{color_variant}">
             <div class="vf-profile-title">{html.escape(title)}</div>
             {rows_html}
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
@@ -222,19 +221,18 @@ def render_vendor_database() -> None:
                 raw_reason = str(ra.get("decision_reason") or "").strip()
                 short_reason = raw_reason.split(".")[0][:75] if raw_reason else "Processed"
 
-                rc1, rc2, rc3 = st.columns([2.8, 1.0, 1.1])
+                rc1, rc2, rc3 = st.columns([3.0, 1.0, 1.0])
                 with rc1:
-                    st.markdown(
+                    st.html(
                         f"<span class='vf-mono' style='font-weight:600;'>{raid}</span> · "
-                        f"<span class='vf-mono' style='font-size:0.78rem; color:#64748B;'>{str(ra.get('created_at'))[:10]}</span>",
-                        unsafe_allow_html=True,
+                        f"<span class='vf-mono' style='font-size:0.78rem; color:#64748B;'>{str(ra.get('created_at'))[:10]}</span>"
                     )
                     st.caption(short_reason)
                 with rc2:
-                    st.markdown(f"<div style='padding-top:0.25rem;'>{status_badge(ra['status'])}</div>", unsafe_allow_html=True)
+                    st.html(f"<div style='padding-top:0.25rem;'>{status_badge(ra['status'])}</div>")
                 with rc3:
                     st.button(
-                        "Open Review →",
+                        "Open →",
                         key=f"vd_open_app_{raid}",
                         width="stretch",
                         on_click=_open_app_review,

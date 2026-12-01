@@ -1,4 +1,5 @@
 /* VendorFlow AI — Executive B2B FinTech Design System (Stripe / Mercury / Ramp / Linear inspired) */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 :root {
     --vf-bg: #F8FAFC;
@@ -46,10 +47,13 @@ header[data-testid="stHeader"] {
     background-color: var(--vf-bg);
 }
 
+.stMainBlockContainer,
 .block-container {
     padding-top: 1.25rem !important;
     padding-bottom: 2.5rem !important;
-    max-width: 1320px !important;
+    padding-left: 2rem !important;
+    padding-right: 2rem !important;
+    max-width: 1360px !important;
 }
 
 /* ---------------- TYPOGRAPHY HIERARCHY ---------------- */
@@ -212,10 +216,13 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     background: var(--vf-surface);
     border: 1px solid var(--vf-border);
     border-radius: 12px;
-    padding: 1rem 1.15rem;
+    padding: 0.95rem 1.05rem;
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
     transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
-    height: 100%;
+    min-height: 122px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
 }
 .vf-kpi:hover {
     transform: translateY(-1px);
@@ -225,19 +232,25 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
 .vf-kpi-top {
     display: flex;
     justify-content: space-between;
-    align-items: center;
-    margin-bottom: 0.35rem;
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin-bottom: 0.25rem;
 }
 .vf-kpi-label {
-    font-size: 0.71rem;
+    font-size: 0.68rem;
     font-weight: 700;
     color: var(--vf-text-muted);
     text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.05em;
+    line-height: 1.25;
 }
 .vf-kpi-dot {
     width: 8px;
     height: 8px;
+    min-width: 8px;
+    min-height: 8px;
+    flex-shrink: 0;
+    margin-top: 0.18rem;
     border-radius: 50%;
     display: inline-block;
 }
@@ -249,7 +262,7 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
 .vf-kpi-slate .vf-kpi-dot  { background: #64748B; }
 
 .vf-kpi-val {
-    font-size: 1.8rem;
+    font-size: 1.68rem;
     font-weight: 700;
     color: var(--vf-text);
     line-height: 1.15;
@@ -259,9 +272,10 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
 }
 .vf-kpi-delta {
     display: inline-block;
-    font-size: 0.73rem;
+    align-self: flex-start;
+    font-size: 0.72rem;
     font-weight: 600;
-    padding: 0.14rem 0.5rem;
+    padding: 0.15rem 0.52rem;
     border-radius: 9999px;
     background: var(--vf-surface-subtle);
     color: var(--vf-text-body);
@@ -322,7 +336,8 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
 .vf-eng-compliance { background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A; }
 
 /* ---------------- FORM CONTROLS, BUTTONS, UPLOADERS, TABS ---------------- */
-.main button[kind="primary"] {
+.main button[kind="primary"],
+button[data-testid="stBaseButton-primary"] {
     background-color: var(--vf-primary) !important;
     border: 1px solid var(--vf-primary) !important;
     color: #FFFFFF !important;
@@ -332,7 +347,32 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     box-shadow: 0 1px 2px rgba(37, 99, 235, 0.18) !important;
     transition: background-color 0.12s ease, box-shadow 0.12s ease !important;
 }
-.main button[kind="primary"]:hover {
+.main button[kind="primary"] *,
+section[data-testid="stMain"] button[data-testid="stBaseButton-primary"] *,
+section[data-testid="stMain"] button[data-testid="stBaseButton-primary"] p,
+section[data-testid="stMain"] button[data-testid="stBaseButton-primary"] span {
+    color: #FFFFFF !important;
+}
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"],
+section[data-testid="stSidebar"] button[kind="primary"] {
+    background: var(--vf-primary-soft) !important;
+    border: 1px solid #BFDBFE !important;
+    border-left: 3px solid var(--vf-primary) !important;
+    box-shadow: none !important;
+}
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] *,
+section[data-testid="stSidebar"] button[kind="primary"] * {
+    color: var(--vf-primary-hover) !important;
+}
+span[data-baseweb="tag"] {
+    background-color: var(--vf-primary) !important;
+}
+span[data-baseweb="tag"] *,
+span[data-baseweb="tag"] span {
+    color: #FFFFFF !important;
+}
+.main button[kind="primary"]:hover,
+button[data-testid="stBaseButton-primary"]:hover {
     background-color: var(--vf-primary-hover) !important;
     border-color: var(--vf-primary-hover) !important;
     box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25) !important;

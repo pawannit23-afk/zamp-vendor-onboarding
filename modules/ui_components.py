@@ -17,28 +17,23 @@ import streamlit as st
 
 from config import BASE_DIR
 
-_GOOGLE_FONTS_LINK = (
-    '<link rel="preconnect" href="https://fonts.googleapis.com">'
-    '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-    '<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&'
-    'family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">'
-)
-
-
 @st.cache_data(show_spinner=False)
 def _read_css_cached() -> str:
     css_path = os.path.join(BASE_DIR, "assets", "styles.css")
     if os.path.exists(css_path):
         with open(css_path, "r", encoding="utf-8") as f:
-            return f.read()
+            # Strip blank lines and /* ... */ comments so neither st.html nor st.markdown
+            # can ever terminate the <style> block prematurely on a CommonMark blank line.
+            raw = re.sub(r"/\*.*?\*/", "", f.read(), flags=re.DOTALL)
+            return "\n".join(line.strip() for line in raw.splitlines() if line.strip())
     return ""
 
 
 def load_css() -> None:
-    """Injects Inter/JetBrains Mono fonts and cached Enterprise Light design tokens."""
+    """Injects cached Enterprise Light design tokens cleanly via st.html."""
     css = _read_css_cached()
     if css:
-        st.markdown(f"{_GOOGLE_FONTS_LINK}<style>{css}</style>", unsafe_allow_html=True)
+        st.html(f"<style>{css}</style>")
 
 
 def status_badge(status: str) -> str:
@@ -124,7 +119,7 @@ def render_page_header(title: str, subtitle: str, pending_count: int = 0) -> Non
         if pending_count > 0
         else status_badge("All Clear")
     )
-    st.markdown(
+    st.html(
         f"""
         <div class="vf-page-header">
             <div>
@@ -136,8 +131,7 @@ def render_page_header(title: str, subtitle: str, pending_count: int = 0) -> Non
                 <span class="vf-mono" style="font-size:0.75rem; color:#64748B;">{today_str}</span>
             </div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
@@ -156,7 +150,7 @@ def render_kpi_card(
     )
     pill_text = delta or subtext
     pill_html = f'<span class="vf-kpi-delta">{html.escape(pill_text)}</span>' if pill_text else ""
-    st.markdown(
+    st.html(
         f"""
         <div class="vf-kpi {accent_cls}">
             <div class="vf-kpi-top">
@@ -166,15 +160,14 @@ def render_kpi_card(
             <div class="vf-kpi-val">{html.escape(str(value))}</div>
             {pill_html}
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
 def render_decision_banner(status: str, reason: str, application_id: str) -> None:
     s = str(status or "DRAFT").upper()
     cls = f"vf-decision-{s}" if s in ("APPROVED", "PENDING", "REJECTED", "DRAFT") else "vf-decision-DRAFT"
-    st.markdown(
+    st.html(
         f"""
         <div class="vf-decision {cls}">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
@@ -183,8 +176,7 @@ def render_decision_banner(status: str, reason: str, application_id: str) -> Non
             </div>
             <p style="margin:0.5rem 0 0 0; font-size:0.86rem; color:#334155;">{html.escape(reason or 'No decision summary recorded.')}</p>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
@@ -204,7 +196,7 @@ def render_risk_meter(risk_score: int) -> None:
         tier = "High Risk"
         badge = status_badge("FLAGGED")
 
-    st.markdown(
+    st.html(
         f"""
         <div class="vf-risk-box">
             <div class="vf-risk-hdr">
@@ -219,8 +211,7 @@ def render_risk_meter(risk_score: int) -> None:
             </div>
             <div style="font-size:0.72rem; color:#64748B; margin-top:0.35rem;">{tier} · Deterministic rule & authenticity assessment</div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
@@ -341,7 +332,7 @@ def render_evidence_table(
             "</tr>"
         )
 
-    st.markdown(
+    st.html(
         f"""
         <div class="vf-ev-wrap">
             <table class="vf-ev-table">
@@ -356,8 +347,7 @@ def render_evidence_table(
                 <tbody>{body_html}</tbody>
             </table>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
@@ -373,7 +363,7 @@ def render_timeline_stage(stage: Dict[str, Any]) -> None:
     stage_cls = f"vf-stage-{st_status.replace(' ', '')}"
     eng = engine_tag(get_stage_engine_tag(raw_name))
 
-    st.markdown(
+    st.html(
         f"""
         <div class="vf-stage {stage_cls}">
             <div class="vf-stage-left">
@@ -386,8 +376,7 @@ def render_timeline_stage(stage: Dict[str, Any]) -> None:
                 {badge}
             </div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
     desc = stage.get("description", "")
     err = stage.get("error_message", "")

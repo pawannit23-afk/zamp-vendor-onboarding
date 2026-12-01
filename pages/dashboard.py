@@ -76,7 +76,7 @@ def _build_dashboard_charts(rev: int, approved: int, pending: int, rejected: int
         font=dict(color="#475569"),
     )
     fig_line.update_yaxes(gridcolor="#E2E8F0", zeroline=False)
-    fig_line.update_xaxes(showgrid=False)
+    fig_line.update_xaxes(type="category", showgrid=False)
     return fig_donut, fig_line
 
 
@@ -139,13 +139,13 @@ def render_dashboard() -> None:
 
     # 3. RECENT ONBOARDING RUNS TABLE
     with st.container(border=True):
-        hdr_l, hdr_r = st.columns([3, 1.1])
+        hdr_l, hdr_r = st.columns([3.2, 1.0])
         with hdr_l:
             st.markdown("**Recent Onboarding Runs**")
             st.caption("Select any row to jump directly to its Master-Detail inspection panel.")
         with hdr_r:
             st.button(
-                "+ New Onboarding",
+                "+ New",
                 type="primary",
                 width="stretch",
                 key="dash_quick_new",

@@ -192,9 +192,9 @@ def render_settings() -> None:
                 )
 
             st.markdown("<div style='height:0.5rem;'></div>", unsafe_allow_html=True)
-            b_test, b_clear = st.columns([2, 1])
+            b_test, b_clear = st.columns([1.8, 1.0])
             with b_test:
-                if st.button("Test AI Connection", type="primary", width="stretch", key="test_gemini_btn"):
+                if st.button("Test AI", type="primary", width="stretch", key="test_gemini_btn"):
                     active_groq = groq_input.strip() or saved_groq or get_groq_api_key()
                     active_gemini = gemini_input.strip() or saved_gemini or get_gemini_api_key()
                     if active_groq:
@@ -214,7 +214,7 @@ def render_settings() -> None:
                     else:
                         st.warning(result["message"])
             with b_clear:
-                if st.button("Clear Keys", width="stretch", key="clear_keys_btn"):
+                if st.button("Clear", width="stretch", key="clear_keys_btn"):
                     save_setting("groq_api_key", "")
                     save_setting("gemini_api_key", "")
                     st.session_state["runtime_groq_api_key"] = ""
