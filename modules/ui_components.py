@@ -219,8 +219,8 @@ def render_risk_meter(risk_score: int) -> None:
         <div class="vf-risk-box">
             <div class="vf-risk-hdr">
                 <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:#64748B;">Risk Score</span>
-                <div style="display:flex; align-items:center; gap:0.45rem;">
-                    <span class="vf-mono" style="font-size:0.86rem; font-weight:700; color:#0F172A;">{score} / 100</span>
+                <div style="display:flex; align-items:center; gap:0.45rem; white-space:nowrap;">
+                    <span class="vf-mono" style="font-size:0.86rem; font-weight:700; color:#0F172A; white-space:nowrap;">{score} / 100</span>
                     {badge}
                 </div>
             </div>
