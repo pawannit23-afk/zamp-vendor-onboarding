@@ -19,15 +19,10 @@ import streamlit as st
 
 from database import (
     append_decision_history,
-    get_application,
-    get_application_documents,
-    get_decision_history,
-    get_processing_logs,
-    get_validation_results,
-    list_applications,
     promote_application_to_vendor,
     upsert_application,
 )
+from modules.data_cache import get_application_bundle_cached, get_apps_cached
 from modules.document_classifier import classify_and_build_checklist
 from modules.ui_components import (
     render_decision_banner,
@@ -222,7 +217,7 @@ def _render_followup_box(app_row: Dict, selected_id: str) -> None:
 
 
 def render_application_review() -> None:
-    apps = list_applications()
+    apps = get_apps_cached()
     pending_cnt = sum(1 for a in apps if a["status"] == "PENDING")
 
     render_page_header(
@@ -296,15 +291,10 @@ def render_application_review() -> None:
             )
             st.session_state["selected_application_id"] = selected_id
 
-        app_row = get_application(selected_id)
+        app_row, docs, validations, logs, history = get_application_bundle_cached(selected_id)
         if not app_row:
             st.error("Application record could not be loaded.")
             return
-
-        docs = get_application_documents(selected_id)
-        validations = get_validation_results(selected_id)
-        logs = get_processing_logs(selected_id)
-        history = get_decision_history(selected_id)
 
         with sel_col2:
             st.markdown("<div style='height:1.72rem;'></div>", unsafe_allow_html=True)
@@ -521,7 +511,7 @@ def render_application_review() -> None:
                     ("GSTIN", app_row["gstin"]),
                     ("PAN", app_row["pan"]),
                 ],
-                "teal",
+                "indigo",
             )
         with p3:
             _render_kv_card(
@@ -533,7 +523,7 @@ def render_application_review() -> None:
                     ("IFSC Code", app_row["ifsc_code"]),
                     ("Account Type", app_row["account_type"]),
                 ],
-                "indigo",
+                "slate",
             )
 
         st.markdown("<div style='height:0.75rem;'></div>", unsafe_allow_html=True)

@@ -32,6 +32,17 @@ def mask_account_number(account_number: str) -> str:
 
 
 _INITIALIZED_DBS: set[str] = set()
+DB_REVISION: int = 0
+
+
+def get_db_revision() -> int:
+    """Returns monotonic counter incremented on every DB write for zero-stale caching."""
+    return DB_REVISION
+
+
+def _bump_revision() -> None:
+    global DB_REVISION
+    DB_REVISION += 1
 
 
 @contextmanager
@@ -222,6 +233,7 @@ def save_setting(key: str, value: Any, db_path: str = DB_PATH) -> None:
             """,
             (key, json.dumps(value), utc_now_str()),
         )
+    _bump_revision()
 
 
 def upsert_application(app_data: Dict[str, Any], db_path: str = DB_PATH) -> str:
@@ -331,6 +343,7 @@ def upsert_application(app_data: Dict[str, Any], db_path: str = DB_PATH) -> str:
                 now,
             ),
         )
+    _bump_revision()
     return app_id
 
 
@@ -364,6 +377,7 @@ def replace_application_documents(application_id: str, docs: List[Dict[str, Any]
                     doc.get("uploaded_at", now),
                 ),
             )
+    _bump_revision()
 
 
 def save_validation_results(application_id: str, results: List[Dict[str, Any]], db_path: str = DB_PATH) -> None:
@@ -388,6 +402,7 @@ def save_validation_results(application_id: str, results: List[Dict[str, Any]], 
                     now,
                 ),
             )
+    _bump_revision()
 
 
 def save_processing_logs(application_id: str, logs: List[Dict[str, Any]], db_path: str = DB_PATH) -> None:
@@ -414,6 +429,7 @@ def save_processing_logs(application_id: str, logs: List[Dict[str, Any]], db_pat
                     log.get("error_message", ""),
                 ),
             )
+    _bump_revision()
 
 
 def append_decision_history(
@@ -446,6 +462,7 @@ def append_decision_history(
                 utc_now_str(),
             ),
         )
+    _bump_revision()
 
 
 def promote_application_to_vendor(application_id: str, db_path: str = DB_PATH) -> Optional[str]:
@@ -511,7 +528,8 @@ def promote_application_to_vendor(application_id: str, db_path: str = DB_PATH) -
                 now,
             ),
         )
-        return vendor_id
+    _bump_revision()
+    return vendor_id
 
 
 def get_application(application_id: str, db_path: str = DB_PATH) -> Optional[Dict[str, Any]]:

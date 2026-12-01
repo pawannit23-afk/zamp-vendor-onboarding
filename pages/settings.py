@@ -21,8 +21,8 @@ from config import (
     get_gemini_api_key,
     get_groq_api_key,
 )
-from database import get_connection, get_setting, list_applications, save_setting
-from modules.gemini_extractor import check_gemini_connection
+from database import get_connection, get_setting, save_setting
+from modules.data_cache import get_apps_cached
 from modules.seed_data import seed_initial_sample_data_if_empty
 from modules.ui_components import render_page_header, status_badge
 
@@ -52,7 +52,7 @@ def _sync_secrets_file(groq_key: str = "", gemini_key: str = "") -> None:
 
 
 def render_settings() -> None:
-    pending_cnt = sum(1 for a in list_applications() if a["status"] == "PENDING")
+    pending_cnt = sum(1 for a in get_apps_cached() if a["status"] == "PENDING")
     render_page_header(
         "Platform Settings",
         "Configure procurement policies, document requirements, and system integrations.",
@@ -212,6 +212,7 @@ def render_settings() -> None:
                     _sync_secrets_file(groq_key=active_groq, gemini_key=active_gemini)
 
                     with st.spinner("Testing AI connection..."):
+                        from modules.gemini_extractor import check_gemini_connection
                         result = check_gemini_connection()
                     if result["connected"]:
                         st.success(result["message"])

@@ -1,7 +1,7 @@
 """
 Procurement Analytics Page (Section 8).
-Computes all metrics and Plotly visualizations strictly from SQLite records,
-clearly distinguishing sample records from live submitted applications.
+Computes all metrics and Plotly visualizations from cached SQLite records,
+keyed by DB revision for instant page transitions.
 """
 
 from __future__ import annotations
@@ -10,16 +10,83 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from database import (
-    get_all_processing_logs,
-    get_all_validation_results,
-    list_applications,
+from database import get_db_revision
+from modules.data_cache import (
+    get_all_logs_cached,
+    get_all_validations_cached,
+    get_apps_cached,
 )
 from modules.ui_components import render_kpi_card, render_page_header
 
 
+@st.cache_data(show_spinner=False)
+def _build_analytics_charts(rev: int, include_samples: bool, apps: list, validations: list, dur_items: tuple):
+    df_status = pd.DataFrame([{"Status": a["status"]} for a in apps]).value_counts().reset_index(name="Count")
+    fig1 = px.bar(
+        df_status,
+        x="Status",
+        y="Count",
+        color="Status",
+        color_discrete_map={"APPROVED": "#059669", "PENDING": "#D97706", "REJECTED": "#DC2626", "DRAFT": "#64748B"},
+    )
+    fig1.update_layout(
+        height=255,
+        margin=dict(t=10, b=10, l=10, r=10),
+        showlegend=False,
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+    )
+    fig1.update_yaxes(gridcolor="#E2E8F0")
+
+    df_t = pd.DataFrame([{"Date": str(a["created_at"])[:10], "Count": 1} for a in apps])
+    df_t = df_t.groupby("Date", as_index=False)["Count"].sum().sort_values("Date")
+    fig2 = px.area(df_t, x="Date", y="Count", markers=True)
+    fig2.update_traces(line_color="#2563EB", fillcolor="rgba(37, 99, 235, 0.10)", marker=dict(size=7, color="#1D4ED8"))
+    fig2.update_layout(
+        height=255,
+        margin=dict(t=10, b=10, l=10, r=10),
+        yaxis_dtick=1,
+        xaxis_title="",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+    )
+    fig2.update_yaxes(gridcolor="#E2E8F0")
+
+    fig3 = None
+    if dur_items:
+        df_dur = pd.DataFrame([{"Application ID": k, "Duration (ms)": v} for k, v in dur_items])
+        fig3 = px.histogram(df_dur, x="Duration (ms)", nbins=10, color_discrete_sequence=["#4F46E5"])
+        fig3.update_layout(
+            height=255,
+            margin=dict(t=10, b=10, l=10, r=10),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+        )
+        fig3.update_yaxes(gridcolor="#E2E8F0")
+
+    fig4 = None
+    issue_rows = [
+        {"Validation Check": v["validation_name"].split("—")[-1].strip()}
+        for v in validations
+        if v["result"] in ("FAIL", "WARNING", "MANUAL_REVIEW")
+    ]
+    if issue_rows:
+        df_iss = pd.DataFrame(issue_rows).value_counts().reset_index(name="Count")
+        fig4 = px.bar(df_iss, x="Count", y="Validation Check", orientation="h", color_discrete_sequence=["#D97706"])
+        fig4.update_layout(
+            height=255,
+            margin=dict(t=10, b=10, l=10, r=10),
+            yaxis_title="",
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+        )
+        fig4.update_xaxes(gridcolor="#E2E8F0")
+
+    return fig1, fig2, fig3, fig4
+
+
 def render_analytics() -> None:
-    all_apps = list_applications(include_samples=True)
+    all_apps = get_apps_cached()
     pending_cnt = sum(1 for a in all_apps if a["status"] == "PENDING")
 
     render_page_header(
@@ -44,8 +111,8 @@ def render_analytics() -> None:
         return
 
     app_id_set = {a["application_id"] for a in apps}
-    validations = [v for v in get_all_validation_results() if v["application_id"] in app_id_set]
-    logs = [l for l in get_all_processing_logs() if l["application_id"] in app_id_set]
+    validations = [v for v in get_all_validations_cached() if v["application_id"] in app_id_set]
+    logs = [l for l in get_all_logs_cached() if l["application_id"] in app_id_set]
 
     total = len(apps)
     approved = sum(1 for a in apps if a["status"] == "APPROVED")
@@ -67,7 +134,7 @@ def render_analytics() -> None:
         1 for v in validations if v["validation_name"] == "Duplicate Vendor Detection" and v["result"] != "PASS"
     )
 
-    # 8 Core Metrics (2 rows of 4)
+    # 8 Core Metrics (Unified Cobalt-Indigo-Semantic Palette)
     m1, m2, m3, m4 = st.columns(4)
     with m1:
         render_kpi_card("Total Applications", total, f"{live_count} live / {sample_count} sample", accent="blue")
@@ -87,44 +154,34 @@ def render_analytics() -> None:
     with m7:
         render_kpi_card("Doc Incompleteness", f"{round((len(incomplete_apps) / total) * 100)}%", f"{len(incomplete_apps)} incomplete", accent="red")
     with m8:
-        render_kpi_card("Duplicate Detections", dup_count, "Exact or possible matches", accent="indigo")
+        render_kpi_card("Duplicate Detections", dup_count, "Exact or possible matches", accent="slate")
 
     st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
 
-    # Charts
+    fig1, fig2, fig3, fig4 = _build_analytics_charts(
+        get_db_revision(),
+        include_samples,
+        apps,
+        validations,
+        tuple(sorted(dur_by_app.items())),
+    )
+
     c1, c2 = st.columns(2)
     with c1:
         with st.container(border=True):
             st.markdown("**📊 Onboarding Status Distribution**")
-            df_status = pd.DataFrame([{"Status": a["status"]} for a in apps]).value_counts().reset_index(name="Count")
-            fig1 = px.bar(
-                df_status,
-                x="Status",
-                y="Count",
-                color="Status",
-                color_discrete_map={"APPROVED": "#059669", "PENDING": "#D97706", "REJECTED": "#DC2626", "DRAFT": "#64748B"},
-            )
-            fig1.update_layout(height=260, margin=dict(t=10, b=10, l=10, r=10), showlegend=False, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
             st.plotly_chart(fig1, width="stretch", config={"displayModeBar": False})
 
     with c2:
         with st.container(border=True):
             st.markdown("**📈 Applications Over Time**")
-            df_t = pd.DataFrame([{"Date": str(a["created_at"])[:10], "Count": 1} for a in apps])
-            df_t = df_t.groupby("Date", as_index=False)["Count"].sum().sort_values("Date")
-            fig2 = px.area(df_t, x="Date", y="Count", markers=True)
-            fig2.update_traces(line_color="#2563EB", fillcolor="rgba(37, 99, 235, 0.10)")
-            fig2.update_layout(height=260, margin=dict(t=10, b=10, l=10, r=10), yaxis_dtick=1, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
             st.plotly_chart(fig2, width="stretch", config={"displayModeBar": False})
 
     c3, c4 = st.columns(2)
     with c3:
         with st.container(border=True):
             st.markdown("**⏱️ Processing Time Distribution (ms)**")
-            if dur_by_app:
-                df_dur = pd.DataFrame([{"Application ID": k, "Duration (ms)": v} for k, v in dur_by_app.items()])
-                fig3 = px.histogram(df_dur, x="Duration (ms)", nbins=10, color_discrete_sequence=["#4F46E5"])
-                fig3.update_layout(height=260, margin=dict(t=10, b=10, l=10, r=10), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+            if fig3 is not None:
                 st.plotly_chart(fig3, width="stretch", config={"displayModeBar": False})
             else:
                 st.info("No processing duration records yet.")
@@ -132,15 +189,7 @@ def render_analytics() -> None:
     with c4:
         with st.container(border=True):
             st.markdown("**⚠️ Common Pending / Rejection Reasons**")
-            issue_rows = [
-                {"Validation Check": v["validation_name"]}
-                for v in validations
-                if v["result"] in ("FAIL", "WARNING", "MANUAL_REVIEW")
-            ]
-            if issue_rows:
-                df_iss = pd.DataFrame(issue_rows).value_counts().reset_index(name="Count")
-                fig4 = px.bar(df_iss, x="Count", y="Validation Check", orientation="h", color_discrete_sequence=["#D97706"])
-                fig4.update_layout(height=260, margin=dict(t=10, b=10, l=10, r=10), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+            if fig4 is not None:
                 st.plotly_chart(fig4, width="stretch", config={"displayModeBar": False})
             else:
                 st.success("No pending or rejection issues recorded in this scope.")

@@ -69,7 +69,7 @@ def render_page_header(title: str, subtitle: str, pending_count: int = 0) -> Non
 
 
 def render_kpi_card(label: str, value: Any, subtext: str = "", accent: str = "blue") -> None:
-    accent_cls = f"vf-kpi-{accent}" if accent in ("blue", "green", "amber", "red", "indigo") else "vf-kpi-blue"
+    accent_cls = f"vf-kpi-{accent}" if accent in ("blue", "green", "amber", "red", "indigo", "slate") else "vf-kpi-blue"
     st.markdown(
         f"""
         <div class="vf-kpi {accent_cls}">

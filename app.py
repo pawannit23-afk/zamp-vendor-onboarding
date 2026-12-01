@@ -1,6 +1,6 @@
 """
 VendorFlow AI — Intelligent Vendor Onboarding & Verification Platform.
-Main Streamlit application shell, navigation sidebar, and page routing.
+Main Streamlit application shell, single-pass callback navigation, and lazy page routing.
 """
 
 from __future__ import annotations
@@ -11,12 +11,6 @@ from config import APP_NAME, APP_SUBTITLE, APP_VERSION
 from database import init_db
 from modules.seed_data import seed_initial_sample_data_if_empty
 from modules.ui_components import load_css
-from pages.analytics import render_analytics
-from pages.application_review import render_application_review
-from pages.dashboard import render_dashboard
-from pages.new_application import render_new_application
-from pages.settings import render_settings
-from pages.vendor_database import render_vendor_database
 
 st.set_page_config(
     page_title=f"{APP_NAME} | {APP_SUBTITLE}",
@@ -48,6 +42,11 @@ NAV_ITEMS = [
 if "current_page" not in st.session_state:
     st.session_state["current_page"] = "Dashboard"
 
+
+def _set_page(page_key: str) -> None:
+    st.session_state["current_page"] = page_key
+
+
 # ---------------- LEFT SIDEBAR ----------------
 with st.sidebar:
     st.markdown(
@@ -70,9 +69,14 @@ with st.sidebar:
 
     for key, label in NAV_ITEMS:
         is_active = st.session_state["current_page"] == key
-        if st.button(label, type="primary" if is_active else "secondary", width="stretch", key=f"nav_{key}"):
-            st.session_state["current_page"] = key
-            st.rerun()
+        st.button(
+            label,
+            type="primary" if is_active else "secondary",
+            width="stretch",
+            key=f"nav_{key}",
+            on_click=_set_page,
+            args=(key,),
+        )
 
     st.markdown("<div style='height:2.5rem;'></div>", unsafe_allow_html=True)
     st.divider()
@@ -87,20 +91,27 @@ with st.sidebar:
 
     st.caption(f"**Role:** Procurement Officer\n\nVersion {APP_VERSION}")
 
-# ---------------- PAGE ROUTING ----------------
+# ---------------- LAZY PAGE ROUTING ----------------
 page = st.session_state["current_page"]
 
 if page == "Dashboard":
+    from pages.dashboard import render_dashboard
     render_dashboard()
 elif page == "New Application":
+    from pages.new_application import render_new_application
     render_new_application()
 elif page == "Applications":
+    from pages.application_review import render_application_review
     render_application_review()
 elif page == "Vendor Directory":
+    from pages.vendor_database import render_vendor_database
     render_vendor_database()
 elif page == "Analytics":
+    from pages.analytics import render_analytics
     render_analytics()
 elif page == "Settings":
+    from pages.settings import render_settings
     render_settings()
 else:
+    from pages.dashboard import render_dashboard
     render_dashboard()

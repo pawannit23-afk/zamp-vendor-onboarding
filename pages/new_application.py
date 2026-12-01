@@ -21,7 +21,8 @@ from config import (
     SUPPORTED_COUNTRIES,
     VENDOR_CATEGORIES,
 )
-from database import list_applications, mask_account_number, upsert_application
+from database import mask_account_number, upsert_application
+from modules.data_cache import get_apps_cached
 from modules.document_processor import process_document_upload
 from modules.gemini_extractor import extract_vendor_information_with_gemini
 from modules.ui_components import render_page_header, status_badge
@@ -112,7 +113,7 @@ def _render_doc_slot(slot_key: str, is_req: bool) -> None:
 
 def render_new_application() -> None:
     _init_form_state()
-    pending_cnt = sum(1 for a in list_applications() if a["status"] == "PENDING")
+    pending_cnt = sum(1 for a in get_apps_cached() if a["status"] == "PENDING")
 
     render_page_header(
         "New Vendor Application",
