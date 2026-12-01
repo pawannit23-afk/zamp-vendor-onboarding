@@ -93,7 +93,8 @@ def check_gemini_connection() -> Dict[str, Any]:
                 return {"configured": True, "connected": True, "message": f"Connected to Google Gemini ({GEMINI_MODEL_NAME})."}
         except Exception as exc:
             if not groq_key:
-                return {"configured": True, "connected": False, "message": f"Gemini connection failed ({type(exc).__name__})."}
+                detail = str(exc).replace(gem_key, "***")[:180]
+                return {"configured": True, "connected": False, "message": f"Gemini connection failed ({type(exc).__name__}): {detail}"}
 
     if groq_key:
         try:
