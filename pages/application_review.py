@@ -474,6 +474,52 @@ def render_application_review() -> None:
                             append_decision_history(selected_id, app_row["status"], "REJECTED", "Manual Rejection", "Procurement Officer", rev_note.strip())
                             st.rerun()
 
+        if app_row["status"] in ("PENDING", "FLAGGED", "REJECTED"):
+            st.markdown("<div style='margin-top:0.5rem'></div>", unsafe_allow_html=True)
+            if st.button("Reopen for Vendor Correction", width="stretch", key=f"act_reopen_{selected_id}"):
+                from database import create_vendor_invitation
+                inv = create_vendor_invitation(
+                    vendor_name=app_row.get("legal_name", "") or "Vendor",
+                    vendor_email=app_row.get("contact_email", "") or "",
+                    created_by="Procurement Officer",
+                )
+                note_txt = rev_note.strip() or "Please review and correct the flagged fields/documents."
+                upd = dict(app_row)
+                upd["status"] = "PENDING"
+                upd["decision_reason"] = f"Reopened for vendor correction: {note_txt}"
+                upsert_application(upd)
+                append_decision_history(
+                    selected_id,
+                    app_row["status"],
+                    "PENDING",
+                    "Reopened for Correction",
+                    "Procurement Officer",
+                    note_txt,
+                )
+                from pages.dashboard import _detect_app_base_url
+                base_url = _detect_app_base_url().rstrip("/")
+                st.session_state[f"reopen_link_{selected_id}"] = f"{base_url}/?mode=vendor&token={inv['token']}&reopen={selected_id}"
+                st.session_state[f"reopen_note_{selected_id}"] = note_txt
+                st.rerun()
+
+        reopen_url = st.session_state.get(f"reopen_link_{selected_id}")
+        if reopen_url:
+            reopen_note = st.session_state.get(f"reopen_note_{selected_id}", "")
+            st.success("Application reopened! Share this link with the vendor to submit corrections:")
+            st.code(reopen_url, language=None)
+            v_email = app_row.get("contact_email") or ""
+            subj = f"Action Required: Correct & Resubmit Vendor Application ({selected_id})"
+            body = (
+                f"Dear {app_row.get('legal_name') or 'Vendor'},\n\n"
+                f"Your onboarding application ({selected_id}) has been reopened for correction.\n"
+                f"Reviewer Note: {reopen_note}\n\n"
+                f"Please update and resubmit your details using this link:\n{reopen_url}\n\n"
+                f"Thank you,\nProcurement Team"
+            )
+            from urllib.parse import quote
+            mailto_href = f"mailto:{quote(v_email)}?subject={quote(subj)}&body={quote(body)}"
+            st.link_button("Open Correction Email in Email App", mailto_href, width="stretch")
+
     # ---------------- TAB 2: UPLOADED DOCUMENTS & PROFILE ----------------
     with tab_docs:
         p1, p2, p3 = st.columns(3)

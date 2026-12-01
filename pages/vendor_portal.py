@@ -113,30 +113,41 @@ def _init_portal_state(token: str, invitation: Dict[str, Any]) -> None:
         st.session_state["vp_step"] = 1
         st.session_state["vp_docs"] = {}
         st.session_state["vp_submitted_app_id"] = ""
+        reopen_id = str(st.query_params.get("reopen") or "").strip()
+        reopen_app: Dict[str, Any] = {}
+        if reopen_id:
+            try:
+                bundle = database.get_application_bundle(reopen_id)
+                if bundle and bundle.get("application"):
+                    reopen_app = bundle["application"]
+            except Exception:
+                reopen_app = {}
+        st.session_state["vp_reopen_id"] = reopen_id if reopen_app else ""
+        st.session_state["vp_reopen_reason"] = str(reopen_app.get("decision_reason") or "").strip()
         st.session_state["vp_data"] = {
-            "legal_name": str(invitation.get("vendor_name") or "").strip(),
-            "trade_name": "",
-            "business_type": BUSINESS_TYPES[0],
-            "country": "India",
-            "address": "",
-            "city": "",
-            "state": "",
-            "postal_code": "",
-            "website": "",
-            "contact_person": "",
-            "contact_email": str(invitation.get("vendor_email") or "").strip(),
-            "contact_phone": "",
-            "vendor_category": VENDOR_CATEGORIES[0],
-            "description": "",
-            "gstin": "",
-            "pan": "",
-            "tax_status": "Registered",
-            "tax_country": "India",
-            "account_holder_name": "",
-            "bank_name": "",
+            "legal_name": str(reopen_app.get("legal_name") or invitation.get("vendor_name") or "").strip(),
+            "trade_name": str(reopen_app.get("trade_name") or "").strip(),
+            "business_type": reopen_app.get("business_type") or BUSINESS_TYPES[0],
+            "country": reopen_app.get("country") or "India",
+            "address": str(reopen_app.get("address") or "").strip(),
+            "city": str(reopen_app.get("city") or "").strip(),
+            "state": str(reopen_app.get("state") or "").strip(),
+            "postal_code": str(reopen_app.get("postal_code") or "").strip(),
+            "website": str(reopen_app.get("website") or "").strip(),
+            "contact_person": str(reopen_app.get("contact_person") or "").strip(),
+            "contact_email": str(reopen_app.get("contact_email") or invitation.get("vendor_email") or "").strip(),
+            "contact_phone": str(reopen_app.get("contact_phone") or "").strip(),
+            "vendor_category": reopen_app.get("vendor_category") or VENDOR_CATEGORIES[0],
+            "description": str(reopen_app.get("description") or "").strip(),
+            "gstin": str(reopen_app.get("gstin") or "").strip(),
+            "pan": str(reopen_app.get("pan") or "").strip(),
+            "tax_status": reopen_app.get("tax_status") or "Registered",
+            "tax_country": reopen_app.get("tax_country") or "India",
+            "account_holder_name": str(reopen_app.get("account_holder_name") or "").strip(),
+            "bank_name": str(reopen_app.get("bank_name") or "").strip(),
             "account_number": "",
-            "ifsc_code": "",
-            "account_type": ACCOUNT_TYPES[0],
+            "ifsc_code": str(reopen_app.get("ifsc_code") or "").strip(),
+            "account_type": reopen_app.get("account_type") or ACCOUNT_TYPES[0],
         }
 
 

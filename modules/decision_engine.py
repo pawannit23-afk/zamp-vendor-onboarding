@@ -29,10 +29,20 @@ def generate_decision(
         if v.get("suggested_action") and v["suggested_action"] != "None."
     ]
 
+    has_cross_doc_conflict = any(
+        v.get("rule_name") == "Cross-Source Consistency Check" and v.get("result") in ("MANUAL_REVIEW", "FAIL")
+        for v in validation_results
+    )
+
     if failed:
         status = "REJECTED"
         human_review_required = False
         reason = " ".join(f["explanation"] for f in failed)
+    elif has_cross_doc_conflict:
+        status = "FLAGGED"
+        human_review_required = True
+        reasons = [v["explanation"] for v in (manual_reviews + warnings)]
+        reason = " ".join(reasons)
     elif manual_reviews or warnings or ai_extraction_failed:
         status = "PENDING"
         human_review_required = True

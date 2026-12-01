@@ -638,6 +638,24 @@ def append_decision_history(
 ) -> None:
     init_db(db_path)
     with get_connection(db_path) as conn:
+        last_row = conn.execute(
+            """
+            SELECT previous_status, new_status, decision_source, reviewer_name, reason
+            FROM decision_history
+            WHERE application_id = ?
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (application_id,),
+        ).fetchone()
+        if last_row and (
+            last_row["previous_status"] == previous_status
+            and last_row["new_status"] == new_status
+            and last_row["decision_source"] == decision_source
+            and last_row["reviewer_name"] == reviewer_name
+            and last_row["reason"] == reason
+        ):
+            return
         conn.execute(
             """
             INSERT INTO decision_history (
