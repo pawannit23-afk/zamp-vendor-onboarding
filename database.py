@@ -722,3 +722,32 @@ def list_vendor_invitations(db_path: str = DB_PATH) -> List[Dict[str, Any]]:
             "SELECT * FROM vendor_invitations ORDER BY created_at DESC, rowid DESC"
         ).fetchall()
         return [dict(r) for r in rows]
+
+
+def delete_vendor_invitation(token: str, db_path: str = DB_PATH) -> bool:
+    """Deletes a vendor invitation record by token and returns True if a row was removed."""
+    init_db(db_path)
+    clean_token = str(token or "").strip()
+    with get_connection(db_path) as conn:
+        cur = conn.execute(
+            "DELETE FROM vendor_invitations WHERE token = ?",
+            (clean_token,),
+        )
+        deleted = cur.rowcount > 0
+    _bump_revision()
+    return deleted
+
+
+def deactivate_vendor_invitation(token: str, db_path: str = DB_PATH) -> bool:
+    """Deactivates an ACTIVE vendor invitation token by setting status to REVOKED."""
+    init_db(db_path)
+    clean_token = str(token or "").strip()
+    with get_connection(db_path) as conn:
+        cur = conn.execute(
+            "UPDATE vendor_invitations SET status = 'REVOKED' WHERE token = ? AND status = 'ACTIVE'",
+            (clean_token,),
+        )
+        deactivated = cur.rowcount > 0
+    if deactivated:
+        _bump_revision()
+    return deactivated

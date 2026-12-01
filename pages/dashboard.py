@@ -155,6 +155,8 @@ def _render_admin_invite_card() -> None:
         invites = list_fn()
         if invites:
             st.markdown("**Recent Vendor Invitations**")
+            delete_fn = getattr(database, "delete_vendor_invitation", None)
+            deactivate_fn = getattr(database, "deactivate_vendor_invitation", None)
             for inv in invites[:8]:
                 tok = str(inv.get("token") or "")
                 v_name = str(inv.get("vendor_name") or "").strip() or "General Vendor Invite"
@@ -173,22 +175,50 @@ def _render_admin_invite_card() -> None:
                     if app_id
                     else ""
                 )
-                st.html(
-                    f"""
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;
-                         gap:0.5rem; padding:0.5rem 0.75rem; border:1px solid #E2E8F0; border-radius:8px;
-                         background:#F8FAFC; margin-bottom:0.4rem;">
-                        <div style="font-size:0.82rem; color:#0F172A;">
-                            <span class="vf-mono" style="font-weight:600; color:#1D4ED8;">{html.escape(tok)}</span>
-                            &nbsp;—&nbsp;<strong>{html.escape(v_name)}</strong>{email_html}{app_html}
-                        </div>
-                        <div style="display:flex; align-items:center; gap:0.6rem;">
-                            <span class="vf-mono" style="font-size:0.74rem; color:#64748B;">{html.escape(created_at)}</span>
-                            {status_badge(inv_status)}
-                        </div>
-                    </div>
-                    """
-                )
+                with st.container(border=True):
+                    c_info, c_meta, c_deact, c_del = st.columns(
+                        [3.0, 1.35, 0.9, 0.7],
+                        vertical_alignment="center",
+                    )
+                    with c_info:
+                        st.html(
+                            f"<div style='font-size:0.82rem; color:#0F172A;'>"
+                            f"<span class='vf-mono' style='font-weight:600; color:#1D4ED8;'>{html.escape(tok)}</span>"
+                            f"&nbsp;—&nbsp;<strong>{html.escape(v_name)}</strong>{email_html}{app_html}"
+                            f"</div>"
+                        )
+                    with c_meta:
+                        st.html(
+                            f"<div style='display:flex; align-items:center; justify-content:flex-end; gap:0.6rem; flex-wrap:wrap;'>"
+                            f"<span class='vf-mono' style='font-size:0.74rem; color:#64748B;'>{html.escape(created_at)}</span>"
+                            f"{status_badge(inv_status)}"
+                            f"</div>"
+                        )
+                    with c_deact:
+                        if inv_status == "ACTIVE" and callable(deactivate_fn):
+                            if st.button(
+                                "Deactivate",
+                                key=f"deact_inv_{tok}",
+                                width="stretch",
+                            ):
+                                deactivate_fn(tok)
+                                last_gen = st.session_state.get("last_generated_invite")
+                                if isinstance(last_gen, dict) and last_gen.get("token") == tok:
+                                    st.session_state.pop("last_generated_invite", None)
+                                st.toast(f"Deactivated invitation {tok}")
+                                st.rerun()
+                    with c_del:
+                        if callable(delete_fn) and st.button(
+                            "Delete",
+                            key=f"del_inv_{tok}",
+                            width="stretch",
+                        ):
+                            delete_fn(tok)
+                            last_gen = st.session_state.get("last_generated_invite")
+                            if isinstance(last_gen, dict) and last_gen.get("token") == tok:
+                                st.session_state.pop("last_generated_invite", None)
+                            st.toast(f"Deleted invitation {tok}")
+                            st.rerun()
 
 
 def render_dashboard() -> None:

@@ -12,6 +12,8 @@ import types
 import config
 from database import (
     create_vendor_invitation,
+    deactivate_vendor_invitation,
+    delete_vendor_invitation,
     get_db_revision,
     get_vendor_invitation,
     init_db,
@@ -85,6 +87,33 @@ def test_vendor_invitation_lifecycle(tmp_path):
     assert used["application_id"] == "APP-2026-0001"
     assert used["used_at"] != ""
 
+    rev_before_del = get_db_revision()
+    assert delete_vendor_invitation(inv2["token"], db_path=db_file) is True
+    assert get_db_revision() == rev_before_del + 1
+    assert get_vendor_invitation(inv2["token"], db_path=db_file) is None
+    remaining = list_vendor_invitations(db_path=db_file)
+    assert [r["token"] for r in remaining] == [inv1["token"]]
+    assert delete_vendor_invitation(inv2["token"], db_path=db_file) is False
+    assert delete_vendor_invitation("INV-NONEXISTENT", db_path=db_file) is False
+
+    # Deactivate ACTIVE link -> REVOKED; USED / already REVOKED links return False
+    inv3 = create_vendor_invitation(
+        vendor_name="Delta Freight",
+        vendor_email="admin@deltafreight.in",
+        created_by="Admin",
+        db_path=db_file,
+    )
+    rev_before_deact = get_db_revision()
+    assert deactivate_vendor_invitation(inv3["token"], db_path=db_file) is True
+    assert get_db_revision() == rev_before_deact + 1
+    revoked = get_vendor_invitation(inv3["token"], db_path=db_file)
+    assert revoked is not None
+    assert revoked["status"] == "REVOKED"
+    # Already REVOKED or USED cannot be deactivated again
+    assert deactivate_vendor_invitation(inv3["token"], db_path=db_file) is False
+    assert deactivate_vendor_invitation(inv1["token"], db_path=db_file) is False
+    assert deactivate_vendor_invitation("INV-NONEXISTENT", db_path=db_file) is False
+
 
 def test_api_keys_ignore_sqlite_app_settings(tmp_path, monkeypatch):
     db_file = str(tmp_path / "keys.db")
@@ -120,3 +149,29 @@ def test_api_keys_ignore_sqlite_app_settings(tmp_path, monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "gsk_env_key")
     assert config.get_gemini_api_key() == "AIzaSy-env-key"
     assert config.get_groq_api_key() == "gsk_env_key"
+
+
+def test_revoked_invitation_blocks_vendor_portal(tmp_path, monkeypatch):
+    import pages.vendor_portal as vendor_portal
+
+    db_file = str(tmp_path / "revoked_portal.db")
+    init_db(db_file)
+    inv = create_vendor_invitation(vendor_name="Revoked Co", db_path=db_file)
+    assert deactivate_vendor_invitation(inv["token"], db_path=db_file) is True
+
+    monkeypatch.setattr(
+        vendor_portal.database,
+        "get_vendor_invitation",
+        lambda tok: get_vendor_invitation(tok, db_path=db_file),
+    )
+
+    rendered_html = []
+    form_called = []
+    monkeypatch.setattr(vendor_portal.st, "html", lambda body, **kw: rendered_html.append(body))
+    monkeypatch.setattr(vendor_portal.st, "columns", lambda *a, **kw: form_called.append(True))
+
+    vendor_portal.render_vendor_portal(inv["token"])
+
+    combined = "\n".join(rendered_html)
+    assert "This invitation link has been deactivated by the administrator and can no longer be used." in combined
+    assert form_called == []

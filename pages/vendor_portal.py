@@ -204,7 +204,25 @@ def render_vendor_portal(token: str) -> None:
         )
         return
 
-    if str(invitation.get("status") or "").upper() == "USED":
+    inv_status = str(invitation.get("status") or "").upper()
+    if inv_status in ("REVOKED", "DEACTIVATED", "EXPIRED"):
+        _render_portal_header("Invitation Link Deactivated", clean_token)
+        st.html(
+            """
+            <div style="background:#FFFFFF; border:1px solid #FECACA; border-left:4px solid #DC2626;
+                 border-radius:12px; padding:1.5rem 1.75rem; margin-top:0.5rem;">
+                <h3 style="margin:0 0 0.4rem 0; color:#991B1B; font-size:1.1rem;">
+                    Invitation Link Deactivated
+                </h3>
+                <p style="margin:0; font-size:0.9rem; color:#475569; line-height:1.5;">
+                    This invitation link has been deactivated by the administrator and can no longer be used.
+                </p>
+            </div>
+            """
+        )
+        return
+
+    if inv_status == "USED":
         _render_portal_header("Submission Confirmation", clean_token)
         _render_confirmation_card(
             str(invitation.get("application_id") or "SUBMITTED"),
