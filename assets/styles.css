@@ -389,3 +389,111 @@ div[data-testid="stVerticalBlockBorderWrapper"]:has(.vf-followup-anchor) {
     border-left: 6px solid #0284C7 !important;
     box-shadow: 0 3px 10px rgba(2, 132, 199, 0.1) !important;
 }
+
+/* ---------------- MODERN SEGMENTED TABS ---------------- */
+div[data-baseweb="tab-list"] {
+    background: #FFFFFF;
+    padding: 0.35rem;
+    border-radius: 12px;
+    border: 1px solid #E2E8F0;
+    gap: 0.4rem;
+    margin-bottom: 0.9rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+button[data-baseweb="tab"] {
+    border-radius: 8px !important;
+    padding: 0.45rem 1rem !important;
+    font-weight: 600 !important;
+    font-size: 0.86rem !important;
+    color: #475569 !important;
+    border: none !important;
+}
+button[data-baseweb="tab"][aria-selected="true"] {
+    background: #EFF6FF !important;
+    color: #1D4ED8 !important;
+}
+div[data-baseweb="tab-highlight"] {
+    display: none !important;
+}
+
+/* ---------------- 3-STEP SCORECARD CARDS ---------------- */
+.vf-step-card {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-top: 4px solid #2563EB;
+    border-radius: 12px;
+    padding: 0.95rem 1.05rem;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    height: 100%;
+}
+.vf-step-card-1 { border-top-color: #2563EB; background: linear-gradient(180deg, #F8FAFF 0%, #FFFFFF 26%); }
+.vf-step-card-2 { border-top-color: #0D9488; background: linear-gradient(180deg, #F2FBF9 0%, #FFFFFF 26%); }
+.vf-step-card-3 { border-top-color: #7C3AED; background: linear-gradient(180deg, #F7F4FF 0%, #FFFFFF 26%); }
+
+.vf-step-card-hdr {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding-bottom: 0.6rem;
+    margin-bottom: 0.65rem;
+    border-bottom: 1px solid #E2E8F0;
+}
+.vf-step-card-title {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: #0F172A;
+    margin: 0;
+}
+.vf-step-card-sub {
+    font-size: 0.74rem;
+    color: #64748B;
+    margin: 0.15rem 0 0 0;
+}
+.vf-check-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.36rem 0;
+    border-bottom: 1px dashed #F1F5F9;
+    gap: 0.5rem;
+}
+.vf-check-row:last-child { border-bottom: none; }
+.vf-check-name {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #1E293B;
+}
+.vf-check-note {
+    font-size: 0.74rem;
+    color: #64748B;
+}
+
+/* ---------------- UNIFIED APP META STRIP ---------------- */
+.vf-app-meta-strip {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding-top: 0.65rem;
+    margin-top: 0.5rem;
+    border-top: 1px solid #E2E8F0;
+}
+.vf-meta-item {
+    display: flex;
+    flex-direction: column;
+}
+.vf-meta-lbl {
+    font-size: 0.69rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748B;
+}
+.vf-meta-val {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #0F172A;
+}
+
