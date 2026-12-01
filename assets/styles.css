@@ -66,7 +66,7 @@ h1, h2, h3, h4, h5 {
     color: var(--vf-text);
     letter-spacing: -0.02em;
 }
-p, li, span, label {
+.stMarkdown p, .stCaption p {
     color: var(--vf-text-body);
 }
 
@@ -380,6 +380,7 @@ section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] span
     padding: 1.25rem 1.35rem;
     box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
     transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    min-height: 245px;
     height: 100%;
     display: flex;
     flex-direction: column;
@@ -665,6 +666,7 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
 .vf-eng-compliance { background: #FEF3C7; color: #92400E !important; border: 1px solid #FDE68A; }
 
 /* ---------------- FORM CONTROLS, BUTTONS, UPLOADERS, TABS ---------------- */
+[data-testid="stMain"] button[data-testid*="primary"],
 .main button[kind="primary"],
 section[data-testid="stMain"] button[kind="primary"],
 section[data-testid="stMain"] button[data-testid="stBaseButton-primary"],
@@ -679,6 +681,7 @@ div[data-testid="stForm"] button[kind="primaryFormSubmit"] {
     box-shadow: 0 1px 3px rgba(29, 78, 216, 0.22) !important;
     transition: background 0.12s ease, box-shadow 0.12s ease !important;
 }
+[data-testid="stMain"] button[data-testid*="primary"] *,
 .main button[kind="primary"] *,
 .main button[kind="primary"] p,
 .main button[kind="primary"] span,
@@ -756,6 +759,7 @@ section[data-testid="stMain"] div[data-testid="stDownloadButton"] button:hover *
 }
 
 /* Multiselect Tags */
+[data-baseweb="tag"],
 span[data-baseweb="tag"],
 div[data-baseweb="tag"] {
     background-color: var(--vf-primary) !important;
@@ -763,6 +767,7 @@ div[data-baseweb="tag"] {
     border-radius: 6px !important;
     color: #FFFFFF !important;
 }
+[data-baseweb="tag"] *,
 span[data-baseweb="tag"] *,
 span[data-baseweb="tag"] span,
 span[data-baseweb="tag"] svg,

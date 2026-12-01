@@ -65,6 +65,7 @@ def _build_analytics_charts(rev: int, include_samples: bool, apps: list, validat
             height=250,
             margin=dict(t=10, b=10, l=10, r=10),
             yaxis_title="Count",
+            yaxis_dtick=1,
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(0,0,0,0)",
             font=dict(color="#475569"),
@@ -83,6 +84,7 @@ def _build_analytics_charts(rev: int, include_samples: bool, apps: list, validat
         fig4.update_layout(
             height=250,
             margin=dict(t=10, b=10, l=10, r=10),
+            xaxis_dtick=1,
             yaxis_title="",
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(0,0,0,0)",
@@ -169,7 +171,7 @@ def render_analytics() -> None:
     with m7:
         render_kpi_card("Doc Incompleteness", f"{round((len(incomplete_apps) / total) * 100)}%", delta=f"{len(incomplete_apps)} incomplete", accent="red")
     with m8:
-        render_kpi_card("Duplicate Detections", dup_count, delta="Exact or fuzzy matches", accent="slate")
+        render_kpi_card("Duplicate Detections", dup_count, delta="Exact / fuzzy match", accent="slate")
 
     st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
 

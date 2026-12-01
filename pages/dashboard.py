@@ -53,10 +53,10 @@ def _build_dashboard_charts(rev: int, approved: int, pending: int, rejected: int
     )
     fig_donut.update_traces(textinfo="value+percent", textposition="inside", textfont=dict(size=12))
     fig_donut.update_layout(
-        margin=dict(t=8, b=8, l=8, r=8),
+        margin=dict(t=12, b=36, l=12, r=12),
         height=235,
         paper_bgcolor="rgba(0,0,0,0)",
-        legend=dict(orientation="h", yanchor="bottom", y=-0.12, xanchor="center", x=0.5, font=dict(color="#475569")),
+        legend=dict(orientation="h", yanchor="top", y=-0.04, xanchor="center", x=0.5, font=dict(color="#475569")),
     )
 
     df_dates = pd.DataFrame([{"Date": d, "Count": 1} for d in apps_dates])
@@ -126,7 +126,7 @@ def _render_admin_invite_card() -> None:
         with c_btn:
             st.html("<div style='height:1.72rem;'></div>")
             if st.button(
-                "Generate Vendor Invite Link",
+                "Create Invite Link",
                 type="primary",
                 width="stretch",
                 key="dash_generate_invite_btn",

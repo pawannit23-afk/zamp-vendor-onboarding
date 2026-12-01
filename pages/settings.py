@@ -239,7 +239,7 @@ def render_settings() -> None:
                         st.warning(result["message"])
             with b_clear:
                 st.button(
-                    "Clear Session Keys",
+                    "Clear",
                     width="stretch",
                     key="clear_keys_btn",
                     on_click=_clear_session_keys,
