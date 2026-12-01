@@ -1,5 +1,5 @@
 """
-11-Stage Live Workflow Processor (Step 8).
+12-Stage Live Workflow Processor (Step 8).
 Orchestrates real backend execution across all modules, measures real stage timings,
 and persists application state, documents, validations, logs, and decision history to SQLite.
 """
@@ -47,7 +47,7 @@ def process_vendor_application(
     stage_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
 ) -> Dict[str, Any]:
     """
-    Executes the full 11-stage onboarding pipeline.
+    Executes the full 12-stage onboarding pipeline.
     - raw_files: list of {"slot_key", "file_name", "file_bytes"}
     - existing_docs: already-stored document records (e.g. when re-processing an application)
     """

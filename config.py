@@ -157,8 +157,9 @@ DEFAULT_SETTINGS: Dict[str, object] = {
 
 def get_gemini_api_key() -> str:
     """
-    Resolves Gemini API key from environment variables, database, Streamlit secrets, or runtime session state.
-    Never exposes or logs the key. Ignores any Groq key (gsk_...) mistakenly saved as Gemini.
+    Resolves Gemini API key ONLY from environment variables, Streamlit secrets, or runtime session state.
+    Never reads/stores plaintext keys from SQLite app_settings, and never exposes or logs the key.
+    Ignores any Groq key (gsk_...) mistakenly saved as Gemini.
     """
     def _clean(val: str) -> str:
         s = str(val or "").strip()
@@ -179,16 +180,7 @@ def get_gemini_api_key() -> str:
     except Exception:
         pass
 
-    # 3. Database persisted setting
-    try:
-        from database import get_setting
-        db_key = _clean(str(get_setting("gemini_api_key", "")))
-        if db_key:
-            return db_key
-    except Exception:
-        pass
-
-    # 4. Streamlit session state
+    # 3. Streamlit session state
     try:
         import streamlit as st
         session_key = _clean(str(st.session_state.get("runtime_gemini_api_key", "")))
@@ -206,8 +198,8 @@ def get_gemini_api_key() -> str:
 
 def get_groq_api_key() -> str:
     """
-    Resolves free-tier Groq API key from environment variables, database, Streamlit secrets, or runtime session state.
-    Never exposes or logs the key.
+    Resolves free-tier Groq API key ONLY from environment variables, Streamlit secrets, or runtime session state.
+    Never reads/stores plaintext keys from SQLite app_settings, and never exposes or logs the key.
     """
     # 1. Environment variable
     env_key = os.getenv("GROQ_API_KEY", "").strip()
@@ -224,20 +216,7 @@ def get_groq_api_key() -> str:
     except Exception:
         pass
 
-    # 3. Database persisted setting
-    try:
-        from database import get_setting
-        db_key = str(get_setting("groq_api_key", "")).strip()
-        if db_key:
-            return db_key
-        # Check if accidentally saved in gemini_api_key slot
-        gem_db = str(get_setting("gemini_api_key", "")).strip()
-        if gem_db.startswith("gsk_"):
-            return gem_db
-    except Exception:
-        pass
-
-    # 4. Streamlit session state
+    # 3. Streamlit session state
     try:
         import streamlit as st
         session_key = str(st.session_state.get("runtime_groq_api_key", "")).strip()

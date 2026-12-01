@@ -34,6 +34,6 @@ Enterprise procurement platform automating vendor onboarding from registration a
 - `modules/` — Modular backend:
   - `vendor_registration.py`, `document_processor.py`, `gemini_extractor.py`, `document_classifier.py`
   - `validation_engine.py`, `duplicate_detector.py`, `decision_engine.py`, `communication_generator.py`
-  - `workflow_processor.py` (11-stage live pipeline), `audit_logger.py`, `ui_components.py`, `seed_data.py`
+  - `workflow_processor.py` (12-stage live pipeline), `audit_logger.py`, `ui_components.py`, `seed_data.py`
 - `pages/` — 6 interactive procurement pages
 - `tests/` — Pytest suite (`test_validation.py`, `test_duplicates.py`, `test_decision_engine.py`)

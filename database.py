@@ -1,8 +1,8 @@
 """
 SQLite database layer for VendorFlow AI.
-Manages all 6 core tables (vendors, vendor_applications, uploaded_documents,
-validation_results, processing_logs, decision_history) plus app_settings
-with transactional integrity and bank-account masking.
+Manages all core tables (vendors, vendor_applications, uploaded_documents,
+validation_results, processing_logs, decision_history, app_settings,
+and vendor_invitations) with transactional integrity and bank-account masking.
 """
 
 from __future__ import annotations
@@ -10,15 +10,16 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import uuid
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, Generator, List, Optional
 
 from config import DATA_DIR, DB_PATH, DEFAULT_SETTINGS
 
 
 def utc_now_str() -> str:
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def mask_account_number(account_number: str) -> str:
@@ -204,6 +205,17 @@ def init_db(db_path: str = DB_PATH) -> None:
                 key TEXT PRIMARY KEY,
                 value_json TEXT NOT NULL,
                 updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS vendor_invitations (
+                token TEXT PRIMARY KEY,
+                vendor_name TEXT DEFAULT '',
+                vendor_email TEXT DEFAULT '',
+                status TEXT DEFAULT 'ACTIVE',
+                application_id TEXT DEFAULT '',
+                created_by TEXT DEFAULT 'Admin',
+                created_at TEXT NOT NULL,
+                used_at TEXT DEFAULT ''
             );
             """
         )
@@ -648,4 +660,65 @@ def get_all_documents(db_path: str = DB_PATH) -> List[Dict[str, Any]]:
     init_db(db_path)
     with get_connection(db_path) as conn:
         rows = conn.execute("SELECT * FROM uploaded_documents ORDER BY id DESC").fetchall()
+        return [dict(r) for r in rows]
+
+
+def create_vendor_invitation(
+    vendor_name: str = "",
+    vendor_email: str = "",
+    created_by: str = "Admin",
+    db_path: str = DB_PATH,
+) -> Dict[str, Any]:
+    """Creates a single-use vendor onboarding invitation token and returns the persisted row."""
+    init_db(db_path)
+    token = f"INV-{uuid.uuid4().hex[:10].upper()}"
+    now = utc_now_str()
+    with get_connection(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO vendor_invitations (
+                token, vendor_name, vendor_email, status, application_id, created_by, created_at, used_at
+            ) VALUES (?, ?, ?, 'ACTIVE', '', ?, ?, '')
+            """,
+            (token, str(vendor_name or "").strip(), str(vendor_email or "").strip(), str(created_by or "Admin"), now),
+        )
+        row = conn.execute("SELECT * FROM vendor_invitations WHERE token = ?", (token,)).fetchone()
+    _bump_revision()
+    return dict(row)
+
+
+def get_vendor_invitation(token: str, db_path: str = DB_PATH) -> Optional[Dict[str, Any]]:
+    """Retrieves a vendor invitation record by token, or None if not found."""
+    init_db(db_path)
+    clean_token = str(token or "").strip()
+    if not clean_token:
+        return None
+    with get_connection(db_path) as conn:
+        row = conn.execute("SELECT * FROM vendor_invitations WHERE token = ?", (clean_token,)).fetchone()
+        return dict(row) if row else None
+
+
+def mark_invitation_used(token: str, application_id: str, db_path: str = DB_PATH) -> None:
+    """Marks a vendor invitation token as USED and links it to the submitted application_id."""
+    init_db(db_path)
+    clean_token = str(token or "").strip()
+    with get_connection(db_path) as conn:
+        conn.execute(
+            """
+            UPDATE vendor_invitations
+            SET status = 'USED', application_id = ?, used_at = ?
+            WHERE token = ?
+            """,
+            (application_id, utc_now_str(), clean_token),
+        )
+    _bump_revision()
+
+
+def list_vendor_invitations(db_path: str = DB_PATH) -> List[Dict[str, Any]]:
+    """Lists all vendor invitations ordered newest first."""
+    init_db(db_path)
+    with get_connection(db_path) as conn:
+        rows = conn.execute(
+            "SELECT * FROM vendor_invitations ORDER BY created_at DESC, rowid DESC"
+        ).fetchall()
         return [dict(r) for r in rows]

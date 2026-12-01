@@ -1,0 +1,122 @@
+"""
+Tests for UTC timestamp normalization, single-use vendor invitation lifecycle,
+and non-SQLite API key resolution in config.py.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import sys
+import types
+
+import config
+from database import (
+    create_vendor_invitation,
+    get_db_revision,
+    get_vendor_invitation,
+    init_db,
+    list_vendor_invitations,
+    mark_invitation_used,
+    save_setting,
+    utc_now_str,
+)
+
+
+def test_utc_now_str_matches_utc_clock():
+    before = datetime.now(timezone.utc).replace(microsecond=0)
+    ts = utc_now_str()
+    after = datetime.now(timezone.utc).replace(microsecond=0)
+
+    parsed = datetime.strptime(ts, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+    assert before <= parsed <= after
+
+
+def test_vendor_invitation_lifecycle(tmp_path):
+    db_file = str(tmp_path / "invitations.db")
+    init_db(db_file)
+
+    rev0 = get_db_revision()
+    inv1 = create_vendor_invitation(
+        vendor_name="Acme Logistics Pvt Ltd",
+        vendor_email="ops@acmelogistics.in",
+        created_by="Admin",
+        db_path=db_file,
+    )
+    rev1 = get_db_revision()
+    assert rev1 == rev0 + 1
+
+    assert inv1["token"].startswith("INV-")
+    assert len(inv1["token"]) == 14
+    assert inv1["vendor_name"] == "Acme Logistics Pvt Ltd"
+    assert inv1["vendor_email"] == "ops@acmelogistics.in"
+    assert inv1["status"] == "ACTIVE"
+    assert inv1["application_id"] == ""
+    assert inv1["created_by"] == "Admin"
+    assert inv1["created_at"]
+    assert inv1["used_at"] == ""
+
+    fetched = get_vendor_invitation(inv1["token"], db_path=db_file)
+    assert fetched is not None
+    assert fetched["token"] == inv1["token"]
+    assert fetched["status"] == "ACTIVE"
+
+    assert get_vendor_invitation("INV-NONEXISTENT", db_path=db_file) is None
+    assert get_vendor_invitation("", db_path=db_file) is None
+
+    inv2 = create_vendor_invitation(
+        vendor_name="Zenith Supplies",
+        vendor_email="finance@zenith.io",
+        created_by="Procurement Lead",
+        db_path=db_file,
+    )
+
+    all_invs = list_vendor_invitations(db_path=db_file)
+    assert len(all_invs) == 2
+    assert all_invs[0]["token"] == inv2["token"]
+    assert all_invs[1]["token"] == inv1["token"]
+
+    rev_before_use = get_db_revision()
+    mark_invitation_used(inv1["token"], "APP-2026-0001", db_path=db_file)
+    assert get_db_revision() == rev_before_use + 1
+
+    used = get_vendor_invitation(inv1["token"], db_path=db_file)
+    assert used is not None
+    assert used["status"] == "USED"
+    assert used["application_id"] == "APP-2026-0001"
+    assert used["used_at"] != ""
+
+
+def test_api_keys_ignore_sqlite_app_settings(tmp_path, monkeypatch):
+    db_file = str(tmp_path / "keys.db")
+    init_db(db_file)
+    save_setting("gemini_api_key", "AIzaSy-sqlite-plaintext-secret", db_path=db_file)
+    save_setting("groq_api_key", "gsk_sqlite_plaintext_secret", db_path=db_file)
+
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+
+    # Ensure even if database.get_setting is pointed at the test DB, config never reads it
+    monkeypatch.setattr(
+        "database.get_setting",
+        lambda key, default=None: {
+            "gemini_api_key": "AIzaSy-sqlite-plaintext-secret",
+            "groq_api_key": "gsk_sqlite_plaintext_secret",
+        }.get(key, default),
+    )
+
+    fake_st = types.SimpleNamespace(secrets={}, session_state={})
+    monkeypatch.setitem(sys.modules, "streamlit", fake_st)
+
+    assert config.get_gemini_api_key() == ""
+    assert config.get_groq_api_key() == ""
+
+    # Verify session_state and env vars still work as expected
+    fake_st.session_state["runtime_gemini_api_key"] = "AIzaSy-runtime-key"
+    fake_st.session_state["runtime_groq_api_key"] = "gsk_runtime_key"
+    assert config.get_gemini_api_key() == "AIzaSy-runtime-key"
+    assert config.get_groq_api_key() == "gsk_runtime_key"
+
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaSy-env-key")
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_env_key")
+    assert config.get_gemini_api_key() == "AIzaSy-env-key"
+    assert config.get_groq_api_key() == "gsk_env_key"
