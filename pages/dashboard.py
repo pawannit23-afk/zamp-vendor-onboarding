@@ -250,7 +250,7 @@ def render_dashboard() -> None:
 
     # 3. RECENT ONBOARDING RUNS TABLE
     with st.container(border=True):
-        hdr_l, hdr_r = st.columns([3.2, 1.0])
+        hdr_l, hdr_r = st.columns([4, 1])
         with hdr_l:
             st.markdown("**Recent Onboarding Runs**")
             st.caption("Select any row to jump directly to its Master-Detail inspection panel.")
@@ -320,9 +320,10 @@ def render_dashboard() -> None:
                 selection_mode="single-row",
                 key="dash_runs_table",
                 column_config={
-                    "Run ID": st.column_config.TextColumn("Run ID", width="small"),
+                    "Run ID": st.column_config.TextColumn("Run ID", width="medium"),
                     "Vendor Name": st.column_config.TextColumn("Vendor Name", width="medium"),
-                    "GSTIN": st.column_config.TextColumn("Tax ID / GSTIN", width="small"),
+                    "GSTIN": st.column_config.TextColumn("Tax ID / GSTIN", width="medium"),
+                    "Method": st.column_config.TextColumn("Method", width="medium"),
                     "Risk Score": st.column_config.ProgressColumn(
                         "Risk Score",
                         min_value=0,

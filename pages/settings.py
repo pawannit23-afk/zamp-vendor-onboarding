@@ -81,8 +81,10 @@ def render_settings() -> None:
     # ---- LEFT COLUMN: POLICY & AUTHENTICITY SETTINGS ----
     with c1:
         with st.container(border=True):
-            st.markdown(f"**Company Profile & Rules** &nbsp;{engine_tag('Rule Engine')}", unsafe_allow_html=True)
-            st.divider()
+            st.html(
+                f"<div style='display:inline-flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.35rem;'>"
+                f"<strong style='font-size:0.98rem; color:#0F172A;'>Company Profile &amp; Rules</strong>{engine_tag('Rule Engine')}</div>"
+            )
             comp_name = st.text_input(
                 "Organization Name",
                 value=str(get_setting("company_name", "Acme Enterprise Procurement")),
@@ -113,7 +115,10 @@ def render_settings() -> None:
                 st.success("Policy settings saved.")
 
         with st.container(border=True):
-            st.markdown(f"**Document Authenticity Check (Step 3)** &nbsp;{engine_tag('Compliance')}", unsafe_allow_html=True)
+            st.html(
+                f"<div style='display:inline-flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.15rem;'>"
+                f"<strong style='font-size:0.98rem; color:#0F172A;'>Document Authenticity Check (Step 3)</strong>{engine_tag('Compliance')}</div>"
+            )
             st.caption("Toggle between Sandbox simulation or a Live Government/Bank API gateway.")
             modes = ["Sandbox (Simulated)", "Live API"]
             curr_mode = str(get_setting("verification_mode", "Sandbox (Simulated)"))
@@ -140,21 +145,19 @@ def render_settings() -> None:
                 key="set_reg_key",
                 disabled=(sel_mode == "Sandbox (Simulated)"),
             )
-            if st.button("Save Authenticity Settings", key="save_auth_settings_btn"):
+            if st.button("Save Authenticity Settings", type="primary", key="save_auth_settings_btn"):
                 save_setting("verification_mode", sel_mode)
                 save_setting("registry_provider", sel_prov)
                 save_setting("registry_api_key", reg_key.strip())
                 st.success(f"Authenticity verification mode set to: {sel_mode}")
 
-        with st.container(border=True):
-            st.markdown("**Supported Jurisdictions & Categories**")
-            st.write("**Countries:**", ", ".join(SUPPORTED_COUNTRIES))
-            st.write("**Categories:**", ", ".join(VENDOR_CATEGORIES))
-
-    # ---- RIGHT COLUMN: AI & DATABASE ----
+    # ---- RIGHT COLUMN: AI, DATABASE & REFERENCE ----
     with c2:
         with st.container(border=True):
-            st.markdown(f"**AI Document Extraction Engine** &nbsp;{engine_tag('AI Vision')}", unsafe_allow_html=True)
+            st.html(
+                f"<div style='display:inline-flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.15rem;'>"
+                f"<strong style='font-size:0.98rem; color:#0F172A;'>AI Document Extraction Engine</strong>{engine_tag('AI Vision')}</div>"
+            )
             st.caption(
                 "API keys are resolved exclusively from environment variables, Streamlit secrets, or "
                 "ephemeral session memory — never stored in SQLite."
@@ -243,8 +246,10 @@ def render_settings() -> None:
                 )
 
         with st.container(border=True):
-            st.markdown(f"**SQLite Persistence & System Info** &nbsp;{engine_tag('DB Check')}", unsafe_allow_html=True)
-            st.divider()
+            st.html(
+                f"<div style='display:inline-flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.35rem;'>"
+                f"<strong style='font-size:0.98rem; color:#0F172A;'>SQLite Persistence &amp; System Info</strong>{engine_tag('DB Check')}</div>"
+            )
             db_exists = os.path.exists(DB_PATH)
             db_size_kb = round(os.path.getsize(DB_PATH) / 1024, 1) if db_exists else 0
             st.markdown(
@@ -278,3 +283,8 @@ def render_settings() -> None:
                     st.session_state.pop("selected_application_id", None)
                     st.success("Database reset and sample data restored.")
                     st.rerun()
+
+        with st.container(border=True):
+            st.markdown("**Supported Jurisdictions & Categories**")
+            st.write("**Countries:**", ", ".join(SUPPORTED_COUNTRIES))
+            st.write("**Categories:**", ", ".join(VENDOR_CATEGORIES))
