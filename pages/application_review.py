@@ -1,9 +1,8 @@
 """
-Application Processing & Review Page.
-Clean, structured 3-tab review experience:
-  1. Verification & Decision (Decision Banner + 3-Step Scorecard + Actions + Blue Follow-Up Box)
-  2. Profile & Documents (3 Color-Coded Profile Cards + Interactive Document Checklist)
-  3. 12-Stage Pipeline & Audit (Timeline + AI Extraction Review + Decision Audit History)
+Applications Master-Detail Review Page.
+Features an interactive Streamlit dataframe with column_config (ProgressColumn Risk Scores,
+formatted dates, status indicators, and single-row selection) above a 4-tab Master-Detail
+inspection panel: Validation Breakdown, Uploaded Documents, Communication Draft, Audit Timeline.
 """
 
 from __future__ import annotations
@@ -22,11 +21,18 @@ from database import (
     promote_application_to_vendor,
     upsert_application,
 )
-from modules.data_cache import get_application_bundle_cached, get_apps_cached
+from modules.data_cache import (
+    get_all_validations_cached,
+    get_application_bundle_cached,
+    get_apps_cached,
+)
 from modules.document_classifier import classify_and_build_checklist
 from modules.ui_components import (
+    compute_risk_score,
     render_decision_banner,
+    render_evidence_table,
     render_page_header,
+    render_risk_meter,
     render_timeline_stage,
     status_badge,
 )
@@ -98,7 +104,6 @@ def _crisp_label(v: Dict[str, str]) -> str:
 
 
 def _render_kv_card(title: str, rows: List[Tuple[str, str]], color_variant: str) -> None:
-    """Renders a color-accented key-value card for Vendor Profile."""
     rows_html = "".join(
         f'<div class="vf-kv-row">'
         f'<span class="vf-kv-lbl">{html.escape(k)}</span>'
@@ -118,7 +123,6 @@ def _render_kv_card(title: str, rows: List[Tuple[str, str]], color_variant: str)
 
 
 def _render_step_scorecard(step_num: int, title: str, subtitle: str, items: list) -> None:
-    """Renders a clean side-by-side verification step card with crisp 2-5 word labels."""
     if not items:
         st.markdown(
             f"""
@@ -141,7 +145,6 @@ def _render_step_scorecard(step_num: int, title: str, subtitle: str, items: list
     has_warn = any(i["result"] in ("WARNING", "MANUAL_REVIEW") for i in items)
     overall = "FAIL" if has_fail else ("MANUAL_REVIEW" if has_warn else "PASS")
 
-    # Sort issues first, then passed
     ordered = [i for i in items if i["result"] != "PASS"] + [i for i in items if i["result"] == "PASS"]
     rows_html = ""
     for item in ordered:
@@ -176,53 +179,14 @@ def _render_step_scorecard(step_num: int, title: str, subtitle: str, items: list
     )
 
 
-def _render_followup_box(app_row: Dict, selected_id: str) -> None:
-    """Renders the highlighted sky-blue Follow-Up Communication card scoped to selected_id."""
-    with st.container(border=True):
-        st.markdown('<div class="vf-followup-anchor"></div>', unsafe_allow_html=True)
-        st.markdown(f"#### ✉️ Follow-Up Communication — `{selected_id}`")
-        st.caption(
-            f"Pre-drafted email for **{app_row['legal_name'] or selected_id}** "
-            f"({app_row['contact_email'] or 'No email provided'})."
-        )
-        f_subj = st.text_input(
-            "Email Subject",
-            value=app_row.get("followup_subject", ""),
-            key=f"followup_subj_edit_{selected_id}",
-        )
-        f_msg = st.text_area(
-            "Email Body",
-            value=app_row.get("followup_message", ""),
-            height=150,
-            key=f"followup_msg_edit_{selected_id}",
-        )
-        fc1, fc2 = st.columns(2)
-        with fc1:
-            if st.button("Mark Ready to Send", type="primary", width="stretch", key=f"mark_ready_btn_{selected_id}"):
-                upd = dict(app_row)
-                upd["followup_subject"] = f_subj
-                upd["followup_message"] = f_msg
-                upd["followup_ready"] = 1
-                upsert_application(upd)
-                st.success("Marked as ready for sending.")
-        with fc2:
-            st.download_button(
-                "Download Message (.txt)",
-                data=f"Subject: {f_subj}\n\n{f_msg}",
-                file_name=f"{selected_id}_followup.txt",
-                mime="text/plain",
-                key=f"dl_msg_{selected_id}",
-                width="stretch",
-            )
-
-
 def render_application_review() -> None:
     apps = get_apps_cached()
+    all_vals = get_all_validations_cached()
     pending_cnt = sum(1 for a in apps if a["status"] == "PENDING")
 
     render_page_header(
-        "Application Processing & Review",
-        "Inspect 3-step verification checks, vendor documents, and onboarding decisions.",
+        "Applications & Verification Review",
+        "Click any onboarding application row below to open its Master-Detail audit workspace.",
         pending_count=pending_cnt,
     )
 
@@ -230,90 +194,118 @@ def render_application_review() -> None:
         st.info("No vendor applications found. Submit a new application to begin.")
         return
 
-    # 1. COMPACT OVERVIEW STRIP + CONFIRMED APPLICATIONS DRAWER
-    confirmed_apps = [a for a in apps if a["status"] in ("APPROVED", "REJECTED")]
-    approved_cnt = sum(1 for a in apps if a["status"] == "APPROVED")
-    rejected_cnt = sum(1 for a in apps if a["status"] == "REJECTED")
+    # 1. INTERACTIVE APPLICATIONS MASTER TABLE (with single-row click selection)
+    val_by_app: Dict[str, list] = {}
+    for v in all_vals:
+        val_by_app.setdefault(v["application_id"], []).append(v)
 
-    st.markdown(
-        f"""
-        <div class="vf-confirmed-strip">
-            <div>
-                <strong style="color:#0F172A; font-size:0.92rem;">📋 Applications Overview</strong>
-                <span style="color:#64748B; font-size:0.82rem; margin-left:0.5rem;">
-                    Total: <strong>{len(apps)}</strong> &nbsp;|&nbsp;
-                    Finalized: <strong>{len(confirmed_apps)}</strong>
-                </span>
-            </div>
-            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-                {status_badge(f"Approved: {approved_cnt}")}
-                {status_badge(f"Rejected: {rejected_cnt}")}
-                {status_badge(f"Pending: {pending_cnt}")}
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    if confirmed_apps:
-        with st.expander(f"✓ Finalized Applications Summary ({len(confirmed_apps)})", expanded=False):
-            conf_rows = [
-                {
-                    "Application ID": ca["application_id"],
-                    "Vendor Name": ca.get("legal_name") or "(Unnamed)",
-                    "Final Status": ca["status"],
-                    "Summary": (str(ca.get("decision_reason") or "").strip().split(".")[0][:60] or ca["status"]),
-                    "Date": str(ca.get("updated_at") or ca.get("created_at"))[:10],
-                }
-                for ca in confirmed_apps
-            ]
-            st.dataframe(pd.DataFrame(conf_rows), width="stretch", hide_index=True)
-
-    # 2. UNIFIED APPLICATION SELECTOR & HEADER CARD
-    app_ids = [a["application_id"] for a in apps]
-    default_id = st.session_state.get("selected_application_id")
-    if default_id not in app_ids:
-        default_id = app_ids[0]
+    status_lbl_map = {
+        "APPROVED": "🟢 APPROVED",
+        "PENDING": "🟡 PENDING",
+        "REJECTED": "🔴 REJECTED",
+        "DRAFT": "⚪ DRAFT",
+    }
 
     with st.container(border=True):
-        sel_col1, sel_col2 = st.columns([3.2, 1.1])
-        with sel_col1:
-            selected_id = st.selectbox(
-                "Select Application to Inspect",
-                app_ids,
-                index=app_ids.index(default_id),
-                format_func=lambda aid: (
-                    f"{aid} — "
-                    f"{next((a['legal_name'] or '(Unnamed)' for a in apps if a['application_id'] == aid), aid)} "
-                    f"[{next((a['status'] for a in apps if a['application_id'] == aid), '')}]"
-                ),
-                key="review_app_selector",
+        top_c1, top_c2 = st.columns([2.5, 1.5])
+        with top_c1:
+            st.markdown("**All Vendor Applications** (Click a row to inspect)")
+        with top_c2:
+            approved_cnt = sum(1 for a in apps if a["status"] == "APPROVED")
+            rejected_cnt = sum(1 for a in apps if a["status"] == "REJECTED")
+            st.markdown(
+                f"<div style='text-align:right;'>"
+                f"{status_badge(f'Approved: {approved_cnt}')} &nbsp;"
+                f"{status_badge(f'Pending: {pending_cnt}')} &nbsp;"
+                f"{status_badge(f'Rejected: {rejected_cnt}')}"
+                f"</div>",
+                unsafe_allow_html=True,
             )
-            st.session_state["selected_application_id"] = selected_id
 
-        app_row, docs, validations, logs, history = get_application_bundle_cached(selected_id)
-        if not app_row:
-            st.error("Application record could not be loaded.")
-            return
+        table_rows = []
+        for a in apps:
+            aid = a["application_id"]
+            r_score = compute_risk_score(val_by_app.get(aid, []), a["status"])
+            table_rows.append(
+                {
+                    "Application ID": aid,
+                    "Vendor Name": a.get("legal_name") or "(Unnamed)",
+                    "Category": a.get("vendor_category") or "General",
+                    "GSTIN": a.get("gstin") or "—",
+                    "Risk Score": r_score,
+                    "Status": status_lbl_map.get(a["status"], a["status"]),
+                    "Submitted": str(a.get("created_at") or "")[:10],
+                }
+            )
 
-        with sel_col2:
-            st.markdown("<div style='height:1.72rem;'></div>", unsafe_allow_html=True)
+        df_apps = pd.DataFrame(table_rows)
+        df_event = st.dataframe(
+            df_apps,
+            width="stretch",
+            hide_index=True,
+            on_select="rerun",
+            selection_mode="single-row",
+            key="apps_master_table",
+            column_config={
+                "Application ID": st.column_config.TextColumn("Application ID", width="small"),
+                "Vendor Name": st.column_config.TextColumn("Vendor Name", width="medium"),
+                "Category": st.column_config.TextColumn("Category", width="small"),
+                "GSTIN": st.column_config.TextColumn("Tax ID / GSTIN", width="small"),
+                "Risk Score": st.column_config.ProgressColumn(
+                    "Risk Score",
+                    min_value=0,
+                    max_value=100,
+                    format="%d / 100",
+                    width="small",
+                ),
+                "Status": st.column_config.TextColumn("Status", width="small"),
+                "Submitted": st.column_config.TextColumn("Submitted", width="small"),
+            },
+        )
+
+    app_ids = [a["application_id"] for a in apps]
+    sel_indices = df_event.selection.rows if hasattr(df_event, "selection") else []
+    if sel_indices:
+        selected_id = table_rows[sel_indices[0]]["Application ID"]
+        st.session_state["selected_application_id"] = selected_id
+    else:
+        default_id = st.session_state.get("selected_application_id")
+        selected_id = default_id if default_id in app_ids else app_ids[0]
+        st.session_state["selected_application_id"] = selected_id
+
+    app_row, docs, validations, logs, history = get_application_bundle_cached(selected_id)
+    if not app_row:
+        st.error("Application record could not be loaded.")
+        return
+
+    risk_score = compute_risk_score(validations, app_row["status"])
+
+    # 2. MASTER-DETAIL HEADER STRIP
+    with st.container(border=True):
+        hdr_l, hdr_r = st.columns([3.2, 1.1])
+        with hdr_l:
+            st.markdown(
+                f"#### Master-Detail Inspection — **{app_row['legal_name'] or '(Unnamed)'}** "
+                f"<span class='vf-mono' style='font-size:0.85rem; color:#64748B;'>({selected_id})</span>",
+                unsafe_allow_html=True,
+            )
+        with hdr_r:
             rerun_clicked = st.button("⚡ Re-Run Pipeline", type="primary", width="stretch", key="rerun_pipeline_btn")
 
         st.markdown(
             f"""
             <div class="vf-app-meta-strip">
                 <div class="vf-meta-item">
-                    <span class="vf-meta-lbl">Vendor Name</span>
-                    <span class="vf-meta-val">{html.escape(app_row['legal_name'] or '(Unnamed)')}</span>
-                </div>
-                <div class="vf-meta-item">
                     <span class="vf-meta-lbl">Application ID</span>
-                    <span class="vf-meta-val"><code>{html.escape(app_row['application_id'])}</code></span>
+                    <span class="vf-meta-val vf-mono">{html.escape(app_row['application_id'])}</span>
                 </div>
                 <div class="vf-meta-item">
-                    <span class="vf-meta-lbl">Submitted</span>
-                    <span class="vf-meta-val">{html.escape(str(app_row['created_at'])[:10])}</span>
+                    <span class="vf-meta-lbl">Submitted Date</span>
+                    <span class="vf-meta-val vf-mono">{html.escape(str(app_row['created_at'])[:10])}</span>
+                </div>
+                <div class="vf-meta-item">
+                    <span class="vf-meta-lbl">Risk Score</span>
+                    <span class="vf-meta-val vf-mono">{risk_score} / 100</span>
                 </div>
                 <div class="vf-meta-item">
                     <span class="vf-meta-lbl">Assigned Queue</span>
@@ -347,20 +339,25 @@ def render_application_review() -> None:
         )
         st.rerun()
 
-    # 3. CLEAN 3-TAB LAYOUT (Eliminates vertical clutter)
-    tab_decision, tab_profile_docs, tab_pipeline = st.tabs(
+    # 3. MASTER-DETAIL 4 TABBED VIEWS
+    tab_val, tab_docs, tab_comm, tab_audit = st.tabs(
         [
-            "⚖️ Verification & Decision",
-            "📄 Profile & Documents",
-            "⚡ 12-Stage Pipeline & Audit",
+            "⚖️ Validation Breakdown",
+            "📄 Uploaded Documents",
+            "✉️ Communication Draft",
+            "⚡ Audit Timeline",
         ]
     )
 
-    # ---------------- TAB 1: VERIFICATION & DECISION ----------------
-    with tab_decision:
-        render_decision_banner(app_row["status"], app_row.get("decision_reason", ""), selected_id)
+    # ---------------- TAB 1: VALIDATION BREAKDOWN ----------------
+    with tab_val:
+        dec_l, dec_r = st.columns([2, 1])
+        with dec_l:
+            render_decision_banner(app_row["status"], app_row.get("decision_reason", ""), selected_id)
+        with dec_r:
+            render_risk_meter(risk_score)
 
-        st.markdown("##### 🔍 3-Step Verification Scorecard")
+        st.markdown("##### 3-Step Verification Scorecard")
         if validations:
             step1_checks = [
                 v for v in validations
@@ -386,13 +383,18 @@ def render_application_review() -> None:
             st.info("No validation results recorded yet.")
 
         st.markdown("<div style='height:0.75rem;'></div>", unsafe_allow_html=True)
+        st.markdown("##### Side-by-Side Evidence Comparison")
+        render_evidence_table(app_row, docs, validations)
 
+        st.markdown("<div style='height:0.75rem;'></div>", unsafe_allow_html=True)
+
+        # Conditional Reviewer Actions (Hidden for finalized applications)
         is_finalized = app_row["status"] in ("APPROVED", "REJECTED")
         has_unresolved_checks = any(v["result"] in ("FAIL", "MANUAL_REVIEW") for v in validations)
 
         if is_finalized:
             with st.container(border=True):
-                fin_c1, fin_c2 = st.columns([3, 1.3])
+                fin_c1, fin_c2 = st.columns([3, 1.2])
                 with fin_c1:
                     st.markdown(f"**Final Decision Recorded:** {status_badge(app_row['status'])}", unsafe_allow_html=True)
                     st.caption("This application is finalized. Reviewer decision buttons are hidden.")
@@ -477,21 +479,12 @@ def render_application_review() -> None:
                             append_decision_history(selected_id, app_row["status"], "REJECTED", "Manual Rejection", "Procurement Officer", rev_note.strip())
                             st.rerun()
 
-        st.markdown("<div style='height:0.5rem;'></div>", unsafe_allow_html=True)
-
-        # Follow-Up Communication: prominent for Pending/Rejected; tidy expander for Approved
-        if app_row["status"] in ("PENDING", "REJECTED", "DRAFT"):
-            _render_followup_box(app_row, selected_id)
-        else:
-            with st.expander("✉️ Follow-Up / Approval Notification Draft", expanded=False):
-                _render_followup_box(app_row, selected_id)
-
-    # ---------------- TAB 2: PROFILE & DOCUMENTS ----------------
-    with tab_profile_docs:
+    # ---------------- TAB 2: UPLOADED DOCUMENTS & PROFILE ----------------
+    with tab_docs:
         p1, p2, p3 = st.columns(3)
         with p1:
             _render_kv_card(
-                "🏢 Company Details",
+                "Company Details",
                 [
                     ("Legal Name", app_row["legal_name"]),
                     ("Trade Name", app_row["trade_name"]),
@@ -503,7 +496,7 @@ def render_application_review() -> None:
             )
         with p2:
             _render_kv_card(
-                "🆔 Contact & Tax",
+                "Contact & Tax",
                 [
                     ("Contact", app_row["contact_person"]),
                     ("Email", app_row["contact_email"]),
@@ -515,7 +508,7 @@ def render_application_review() -> None:
             )
         with p3:
             _render_kv_card(
-                "🏦 Banking Details",
+                "Banking Details",
                 [
                     ("Account Holder", app_row["account_holder_name"]),
                     ("Bank Name", app_row["bank_name"]),
@@ -528,9 +521,8 @@ def render_application_review() -> None:
 
         st.markdown("<div style='height:0.75rem;'></div>", unsafe_allow_html=True)
 
-        # INTERACTIVE DOCUMENT CHECKLIST
         with st.container(border=True):
-            st.markdown("##### 📄 Document Checklist (Click Any Uploaded File to Preview)")
+            st.markdown("##### Document Checklist (Click Uploaded File to Preview)")
             checklist_info = classify_and_build_checklist(
                 docs,
                 country=app_row.get("country", "India"),
@@ -553,7 +545,7 @@ def render_application_review() -> None:
                         fname = c.get("file_name", "-")
                         if c["upload_status"] == "Uploaded" and fname and fname != "-":
                             is_active = st.session_state.get(preview_key) == fname
-                            btn_lbl = f"👁️ Close {fname}" if is_active else f"📄 {fname}"
+                            btn_lbl = f"Close {fname}" if is_active else f"📄 {fname}"
                             if st.button(btn_lbl, key=f"open_doc_{selected_id}_{idx}", width="stretch"):
                                 if is_active:
                                     st.session_state.pop(preview_key, None)
@@ -563,20 +555,19 @@ def render_application_review() -> None:
                         else:
                             st.caption("No file attached")
 
-            # Inline Document Preview Panel when a file is clicked
             active_fname = st.session_state.get(preview_key)
             if active_fname and active_fname in docs_by_name:
                 d_obj = docs_by_name[active_fname]
                 st.divider()
                 p_hdr, p_dl = st.columns([3, 1.2])
                 with p_hdr:
-                    st.markdown(f"**📄 Viewing:** `{d_obj['file_name']}` ({d_obj['file_type']} · {d_obj['classified_type']})")
+                    st.markdown(f"**Viewing:** `{d_obj['file_name']}` ({d_obj['file_type']} · {d_obj['classified_type']})")
                 with p_dl:
                     fpath = d_obj.get("storage_path", "")
                     if fpath and os.path.exists(fpath):
                         with open(fpath, "rb") as fb:
                             st.download_button(
-                                "⬇ Download / Open File",
+                                "⬇ Download File",
                                 data=fb.read(),
                                 file_name=d_obj["file_name"],
                                 key=f"dl_doc_{selected_id}_{active_fname}",
@@ -589,9 +580,48 @@ def render_application_review() -> None:
                 else:
                     st.warning("No selectable text found in this document.")
 
-    # ---------------- TAB 3: 12-STAGE PIPELINE & AUDIT ----------------
-    with tab_pipeline:
-        st.markdown(f"##### ⚡ 12-Stage Pipeline Log — `{selected_id}` ({app_row['legal_name'] or 'Vendor'})")
+    # ---------------- TAB 3: COMMUNICATION DRAFT ----------------
+    with tab_comm:
+        with st.container(border=True):
+            st.markdown('<div class="vf-followup-anchor"></div>', unsafe_allow_html=True)
+            st.markdown(f"#### Automated Vendor Communication — `{selected_id}`")
+            st.caption(
+                f"Contextual message drafted for **{app_row['legal_name'] or selected_id}** "
+                f"({app_row['contact_email'] or 'No email provided'})."
+            )
+            f_subj = st.text_input(
+                "Email Subject",
+                value=app_row.get("followup_subject", ""),
+                key=f"followup_subj_edit_{selected_id}",
+            )
+            f_msg = st.text_area(
+                "Email Body",
+                value=app_row.get("followup_message", ""),
+                height=190,
+                key=f"followup_msg_edit_{selected_id}",
+            )
+            fc1, fc2 = st.columns(2)
+            with fc1:
+                if st.button("Mark Ready to Send", type="primary", width="stretch", key=f"mark_ready_btn_{selected_id}"):
+                    upd = dict(app_row)
+                    upd["followup_subject"] = f_subj
+                    upd["followup_message"] = f_msg
+                    upd["followup_ready"] = 1
+                    upsert_application(upd)
+                    st.success("Marked as ready for sending.")
+            with fc2:
+                st.download_button(
+                    "⬇ Download Message (.txt)",
+                    data=f"Subject: {f_subj}\n\n{f_msg}",
+                    file_name=f"{selected_id}_followup.txt",
+                    mime="text/plain",
+                    key=f"dl_msg_{selected_id}",
+                    width="stretch",
+                )
+
+    # ---------------- TAB 4: AUDIT TIMELINE ----------------
+    with tab_audit:
+        st.markdown(f"##### Execution Pipeline Log — `{selected_id}`")
         if logs:
             for log_item in logs:
                 render_timeline_stage(log_item)
@@ -600,7 +630,7 @@ def render_application_review() -> None:
 
         st.markdown("<div style='height:0.5rem;'></div>", unsafe_allow_html=True)
 
-        with st.expander("🤖 AI Extraction Review & Manual Field Corrections", expanded=False):
+        with st.expander("AI Extraction Review & Manual Field Corrections", expanded=False):
             try:
                 ai_data = json.loads(app_row.get("ai_extraction_json") or "{}")
             except Exception:
@@ -652,5 +682,5 @@ def render_application_review() -> None:
                 st.rerun()
 
         if history:
-            with st.expander("📜 Decision Audit History", expanded=False):
+            with st.expander("Decision Audit History", expanded=True):
                 st.dataframe(pd.DataFrame(history), width="stretch", hide_index=True)

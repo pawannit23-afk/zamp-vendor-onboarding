@@ -1,7 +1,7 @@
 """
-Procurement Analytics Page (Section 8).
-Computes all metrics and Plotly visualizations from cached SQLite records,
-keyed by DB revision for instant page transitions.
+Procurement Analytics Page.
+Computes operational metrics and minimal palette-matched Plotly charts
+from cached SQLite records keyed by DB revision.
 """
 
 from __future__ import annotations
@@ -27,42 +27,47 @@ def _build_analytics_charts(rev: int, include_samples: bool, apps: list, validat
         x="Status",
         y="Count",
         color="Status",
-        color_discrete_map={"APPROVED": "#059669", "PENDING": "#D97706", "REJECTED": "#DC2626", "DRAFT": "#64748B"},
+        color_discrete_map={"APPROVED": "#166534", "PENDING": "#D97706", "REJECTED": "#991B1B", "DRAFT": "#64748B"},
     )
     fig1.update_layout(
-        height=255,
+        height=250,
         margin=dict(t=10, b=10, l=10, r=10),
         showlegend=False,
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(color="#475569"),
     )
-    fig1.update_yaxes(gridcolor="#E2E8F0")
+    fig1.update_yaxes(gridcolor="#E2E8F0", zeroline=False)
+    fig1.update_xaxes(showgrid=False)
 
     df_t = pd.DataFrame([{"Date": str(a["created_at"])[:10], "Count": 1} for a in apps])
     df_t = df_t.groupby("Date", as_index=False)["Count"].sum().sort_values("Date")
     fig2 = px.area(df_t, x="Date", y="Count", markers=True)
-    fig2.update_traces(line_color="#2563EB", fillcolor="rgba(37, 99, 235, 0.10)", marker=dict(size=7, color="#1D4ED8"))
+    fig2.update_traces(line_color="#2563EB", fillcolor="rgba(37, 99, 235, 0.08)", marker=dict(size=7, color="#2563EB"))
     fig2.update_layout(
-        height=255,
+        height=250,
         margin=dict(t=10, b=10, l=10, r=10),
         yaxis_dtick=1,
         xaxis_title="",
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(color="#475569"),
     )
-    fig2.update_yaxes(gridcolor="#E2E8F0")
+    fig2.update_yaxes(gridcolor="#E2E8F0", zeroline=False)
+    fig2.update_xaxes(showgrid=False)
 
     fig3 = None
     if dur_items:
         df_dur = pd.DataFrame([{"Application ID": k, "Duration (ms)": v} for k, v in dur_items])
-        fig3 = px.histogram(df_dur, x="Duration (ms)", nbins=10, color_discrete_sequence=["#4F46E5"])
+        fig3 = px.histogram(df_dur, x="Duration (ms)", nbins=10, color_discrete_sequence=["#2563EB"])
         fig3.update_layout(
-            height=255,
+            height=250,
             margin=dict(t=10, b=10, l=10, r=10),
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(0,0,0,0)",
+            font=dict(color="#475569"),
         )
-        fig3.update_yaxes(gridcolor="#E2E8F0")
+        fig3.update_yaxes(gridcolor="#E2E8F0", zeroline=False)
 
     fig4 = None
     issue_rows = [
@@ -74,13 +79,14 @@ def _build_analytics_charts(rev: int, include_samples: bool, apps: list, validat
         df_iss = pd.DataFrame(issue_rows).value_counts().reset_index(name="Count")
         fig4 = px.bar(df_iss, x="Count", y="Validation Check", orientation="h", color_discrete_sequence=["#D97706"])
         fig4.update_layout(
-            height=255,
+            height=250,
             margin=dict(t=10, b=10, l=10, r=10),
             yaxis_title="",
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(0,0,0,0)",
+            font=dict(color="#475569"),
         )
-        fig4.update_xaxes(gridcolor="#E2E8F0")
+        fig4.update_xaxes(gridcolor="#E2E8F0", zeroline=False)
 
     return fig1, fig2, fig3, fig4
 
@@ -91,20 +97,27 @@ def render_analytics() -> None:
 
     render_page_header(
         "Procurement Analytics",
-        "Operational metrics, processing durations, and onboarding bottleneck insights.",
+        "Operational throughput, verification latency, and onboarding exception insights.",
         pending_count=pending_cnt,
     )
 
-    include_samples = st.checkbox(
-        "Include pre-loaded sample data in analytics (uncheck to view only live submitted applications)",
-        value=True,
-        key="analytics_include_samples",
-    )
-
-    apps = all_apps if include_samples else [a for a in all_apps if not a.get("is_sample")]
-    sample_count = sum(1 for a in all_apps if a.get("is_sample"))
-    live_count = len(all_apps) - sample_count
-    st.caption(f"Database scope: **{len(apps)}** applications shown ({live_count} live submitted · {sample_count} sample records).")
+    with st.container(border=True):
+        c_chk, c_meta = st.columns([2.5, 1.5])
+        with c_chk:
+            include_samples = st.checkbox(
+                "Include pre-loaded sample data in metrics (uncheck for live submissions only)",
+                value=True,
+                key="analytics_include_samples",
+            )
+        apps = all_apps if include_samples else [a for a in all_apps if not a.get("is_sample")]
+        sample_count = sum(1 for a in all_apps if a.get("is_sample"))
+        live_count = len(all_apps) - sample_count
+        with c_meta:
+            st.markdown(
+                f"<div style='text-align:right; font-size:0.8rem; color:#64748B; padding-top:0.35rem;'>"
+                f"Scope: <strong class='vf-mono'>{len(apps)}</strong> runs ({live_count} live · {sample_count} sample)</div>",
+                unsafe_allow_html=True,
+            )
 
     if not apps:
         st.info("No applications match the current scope.")
@@ -134,27 +147,26 @@ def render_analytics() -> None:
         1 for v in validations if v["validation_name"] == "Duplicate Vendor Detection" and v["result"] != "PASS"
     )
 
-    # 8 Core Metrics (Unified Cobalt-Indigo-Semantic Palette)
     m1, m2, m3, m4 = st.columns(4)
     with m1:
-        render_kpi_card("Total Applications", total, f"{live_count} live / {sample_count} sample", accent="blue")
+        render_kpi_card("Total Applications", total, delta=f"{live_count} live / {sample_count} sample", accent="blue")
     with m2:
-        render_kpi_card("Approval Rate", f"{round((approved / total) * 100)}%", f"{approved} approved", accent="green")
+        render_kpi_card("Approval Rate", f"{round((approved / total) * 100)}%", delta=f"{approved} approved", accent="green")
     with m3:
-        render_kpi_card("Pending Rate", f"{round((pending / total) * 100)}%", f"{pending} pending", accent="amber")
+        render_kpi_card("Pending Rate", f"{round((pending / total) * 100)}%", delta=f"{pending} pending", accent="amber")
     with m4:
-        render_kpi_card("Rejection Rate", f"{round((rejected / total) * 100)}%", f"{rejected} rejected", accent="red")
+        render_kpi_card("Rejection Rate", f"{round((rejected / total) * 100)}%", delta=f"{rejected} rejected", accent="red")
 
-    st.markdown("<div style='height:0.55rem;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
     m5, m6, m7, m8 = st.columns(4)
     with m5:
-        render_kpi_card("Avg Processing Time", f"{avg_proc_ms} ms", "Across 12 pipeline stages", accent="indigo")
+        render_kpi_card("Avg Pipeline Latency", f"{avg_proc_ms} ms", delta="12-stage execution", accent="blue")
     with m6:
-        render_kpi_card("Manual Review Needed", manual_rev, "Flagged for human check", accent="amber")
+        render_kpi_card("Manual Review Queue", manual_rev, delta="Flagged checks", accent="amber")
     with m7:
-        render_kpi_card("Doc Incompleteness", f"{round((len(incomplete_apps) / total) * 100)}%", f"{len(incomplete_apps)} incomplete", accent="red")
+        render_kpi_card("Doc Incompleteness", f"{round((len(incomplete_apps) / total) * 100)}%", delta=f"{len(incomplete_apps)} incomplete", accent="red")
     with m8:
-        render_kpi_card("Duplicate Detections", dup_count, "Exact or possible matches", accent="slate")
+        render_kpi_card("Duplicate Detections", dup_count, delta="Exact or fuzzy matches", accent="slate")
 
     st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
 
@@ -169,18 +181,18 @@ def render_analytics() -> None:
     c1, c2 = st.columns(2)
     with c1:
         with st.container(border=True):
-            st.markdown("**📊 Onboarding Status Distribution**")
+            st.markdown("**Onboarding Status Distribution**")
             st.plotly_chart(fig1, width="stretch", config={"displayModeBar": False})
 
     with c2:
         with st.container(border=True):
-            st.markdown("**📈 Applications Over Time**")
+            st.markdown("**Applications Over Time**")
             st.plotly_chart(fig2, width="stretch", config={"displayModeBar": False})
 
     c3, c4 = st.columns(2)
     with c3:
         with st.container(border=True):
-            st.markdown("**⏱️ Processing Time Distribution (ms)**")
+            st.markdown("**Processing Duration Distribution (ms)**")
             if fig3 is not None:
                 st.plotly_chart(fig3, width="stretch", config={"displayModeBar": False})
             else:
@@ -188,7 +200,7 @@ def render_analytics() -> None:
 
     with c4:
         with st.container(border=True):
-            st.markdown("**⚠️ Common Pending / Rejection Reasons**")
+            st.markdown("**Top Exception Drivers**")
             if fig4 is not None:
                 st.plotly_chart(fig4, width="stretch", config={"displayModeBar": False})
             else:

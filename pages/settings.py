@@ -1,7 +1,7 @@
 """
-Settings Page.
-Manages company profile, required document rules, validation toggles,
-AI connection check, and SQLite database status.
+Platform Settings Page.
+Manages company profile, required document rules, Step 3 authenticity mode,
+AI connection configuration, and SQLite database persistence.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from config import (
 from database import get_connection, get_setting, save_setting
 from modules.data_cache import get_apps_cached
 from modules.seed_data import seed_initial_sample_data_if_empty
-from modules.ui_components import render_page_header, status_badge
+from modules.ui_components import engine_tag, render_page_header, status_badge
 
 
 def _sync_secrets_file(groq_key: str = "", gemini_key: str = "") -> None:
@@ -50,21 +50,21 @@ def _sync_secrets_file(groq_key: str = "", gemini_key: str = "") -> None:
         pass
 
 
-
 def render_settings() -> None:
     pending_cnt = sum(1 for a in get_apps_cached() if a["status"] == "PENDING")
     render_page_header(
         "Platform Settings",
-        "Configure procurement policies, document requirements, and system integrations.",
+        "Configure compliance policies, Step 3 authenticity registries, AI providers, and database persistence.",
         pending_count=pending_cnt,
     )
 
     c1, c2 = st.columns(2)
 
-    # ---- LEFT COLUMN: POLICY SETTINGS ----
+    # ---- LEFT COLUMN: POLICY & AUTHENTICITY SETTINGS ----
     with c1:
         with st.container(border=True):
-            st.markdown("#### Company Profile & Policies")
+            st.markdown(f"**Company Profile & Rules** &nbsp;{engine_tag('Rule Engine')}", unsafe_allow_html=True)
+            st.divider()
             comp_name = st.text_input(
                 "Organization Name",
                 value=str(get_setting("company_name", "Acme Enterprise Procurement")),
@@ -92,11 +92,11 @@ def render_settings() -> None:
                 save_setting("required_docs_india", req_india)
                 save_setting("strict_duplicate_rejection", strict_dup)
                 save_setting("require_incorporation_for_corp", req_incorp)
-                st.success("Settings saved.")
+                st.success("Policy settings saved.")
 
         with st.container(border=True):
-            st.markdown("#### Document Authenticity Check (Step 3)")
-            st.caption("Choose between free Sandbox simulation (for testing) or injecting a Live Government/Bank API.")
+            st.markdown(f"**Document Authenticity Check (Step 3)** &nbsp;{engine_tag('Compliance')}", unsafe_allow_html=True)
+            st.caption("Toggle between Sandbox simulation or a Live Government/Bank API gateway.")
             modes = ["Sandbox (Simulated)", "Live API"]
             curr_mode = str(get_setting("verification_mode", "Sandbox (Simulated)"))
             sel_mode = st.selectbox(
@@ -129,28 +129,25 @@ def render_settings() -> None:
                 st.success(f"Authenticity verification mode set to: {sel_mode}")
 
         with st.container(border=True):
-            st.markdown("#### Supported Regions & Categories")
+            st.markdown("**Supported Jurisdictions & Categories**")
             st.write("**Countries:**", ", ".join(SUPPORTED_COUNTRIES))
-            st.write("**Vendor Categories:**", ", ".join(VENDOR_CATEGORIES))
-
+            st.write("**Categories:**", ", ".join(VENDOR_CATEGORIES))
 
     # ---- RIGHT COLUMN: AI & DATABASE ----
     with c2:
         with st.container(border=True):
-            st.markdown("#### AI Connection")
+            st.markdown(f"**AI Document Extraction Engine** &nbsp;{engine_tag('AI Vision')}", unsafe_allow_html=True)
             st.caption(
-                "Get a **100% free** Groq API key (no card, no UPI) at "
-                "[console.groq.com](https://console.groq.com). Sign in with Google and copy your key."
+                "Get a free Groq API key at [console.groq.com](https://console.groq.com) "
+                "or optionally configure Google Gemini."
             )
 
-            # Read any currently active key
             current_groq = get_groq_api_key()
             current_gemini = get_gemini_api_key()
 
             saved_groq = current_groq or str(get_setting("groq_api_key", "")).strip() or str(st.session_state.get("runtime_groq_api_key", "")).strip()
             saved_gemini = current_gemini or str(get_setting("gemini_api_key", "")).strip() or str(st.session_state.get("runtime_gemini_api_key", "")).strip()
 
-            # Groq key input — always sync to session state, database, and secrets.toml
             groq_input = st.text_input(
                 "Groq API Key (Free tier, starts with gsk_)",
                 value=saved_groq,
@@ -163,9 +160,8 @@ def render_settings() -> None:
                 save_setting("groq_api_key", groq_input.strip())
                 _sync_secrets_file(groq_key=groq_input.strip(), gemini_key=saved_gemini)
 
-            # Gemini key input (optional / paid)
             gemini_input = st.text_input(
-                "Gemini API Key (Optional, paid)",
+                "Gemini API Key (Optional)",
                 value=saved_gemini,
                 type="password",
                 placeholder="Paste key for this session...",
@@ -176,19 +172,17 @@ def render_settings() -> None:
                 save_setting("gemini_api_key", gemini_input.strip())
                 _sync_secrets_file(groq_key=groq_input.strip() or saved_groq, gemini_key=gemini_input.strip())
 
-            # Auto-route: If a Groq key (gsk_...) was pasted into the Gemini field
             if gemini_input.strip().startswith("gsk_") and not groq_input.strip():
                 st.session_state["runtime_groq_api_key"] = gemini_input.strip()
                 save_setting("groq_api_key", gemini_input.strip())
                 _sync_secrets_file(groq_key=gemini_input.strip(), gemini_key="")
 
-            # Status indicators (read AFTER the write-through above)
             has_groq = bool(get_groq_api_key())
             has_gem = bool(get_gemini_api_key())
             col_g, col_m = st.columns(2)
             with col_g:
                 st.markdown(
-                    f"Groq Free AI: {status_badge('Configured' if has_groq else 'Not Configured')}",
+                    f"Groq AI: {status_badge('Configured' if has_groq else 'Not Configured')}",
                     unsafe_allow_html=True,
                 )
             with col_m:
@@ -197,6 +191,7 @@ def render_settings() -> None:
                     unsafe_allow_html=True,
                 )
 
+            st.markdown("<div style='height:0.5rem;'></div>", unsafe_allow_html=True)
             b_test, b_clear = st.columns([2, 1])
             with b_test:
                 if st.button("Test AI Connection", type="primary", width="stretch", key="test_gemini_btn"):
@@ -229,20 +224,20 @@ def render_settings() -> None:
                     _sync_secrets_file("", "")
                     st.rerun()
 
-
-
         with st.container(border=True):
-            st.markdown("#### Database & System Info")
+            st.markdown(f"**SQLite Persistence & System Info** &nbsp;{engine_tag('DB Check')}", unsafe_allow_html=True)
+            st.divider()
             db_exists = os.path.exists(DB_PATH)
             db_size_kb = round(os.path.getsize(DB_PATH) / 1024, 1) if db_exists else 0
             st.markdown(
-                f"**SQLite:** {status_badge('Connected' if db_exists else 'Missing')}",
+                f"SQLite Storage: {status_badge('Connected' if db_exists else 'Missing')} &nbsp;·&nbsp; "
+                f"<span class='vf-mono' style='font-size:0.8rem;'>{db_size_kb} KB</span> &nbsp;·&nbsp; "
+                f"**{APP_NAME}** <span class='vf-mono'>v{APP_VERSION}</span>",
                 unsafe_allow_html=True,
             )
-            st.write(f"Size: `{db_size_kb} KB` &nbsp;|&nbsp; App: **{APP_NAME}** v{APP_VERSION}")
 
             confirm_reset = st.checkbox(
-                "Confirm reset — this clears all submissions and restores sample data",
+                "Confirm reset — clears all submissions and restores sample data",
                 key="confirm_db_reset",
             )
             if st.button("Reset Database to Sample State", key="reset_db_btn"):
@@ -261,6 +256,7 @@ def render_settings() -> None:
                             """
                         )
                     seed_initial_sample_data_if_empty()
+                    st.cache_data.clear()
                     st.session_state.pop("selected_application_id", None)
                     st.success("Database reset and sample data restored.")
                     st.rerun()

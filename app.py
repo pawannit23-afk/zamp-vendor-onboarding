@@ -1,16 +1,24 @@
 """
 VendorFlow AI — Intelligent Vendor Onboarding & Verification Platform.
-Main Streamlit application shell, single-pass callback navigation, and lazy page routing.
+Main Streamlit application shell, categorized navigation sidebar, and lazy page routing.
 """
 
 from __future__ import annotations
 
+import os
 import streamlit as st
 
-from config import APP_NAME, APP_SUBTITLE, APP_VERSION
+from config import (
+    APP_NAME,
+    APP_SUBTITLE,
+    APP_VERSION,
+    DB_PATH,
+    get_gemini_api_key,
+    get_groq_api_key,
+)
 from database import init_db
 from modules.seed_data import seed_initial_sample_data_if_empty
-from modules.ui_components import load_css
+from modules.ui_components import load_css, status_badge
 
 st.set_page_config(
     page_title=f"{APP_NAME} | {APP_SUBTITLE}",
@@ -30,13 +38,28 @@ def _bootstrap_platform() -> bool:
 load_css()
 _bootstrap_platform()
 
-NAV_ITEMS = [
-    ("Dashboard", "📊  Dashboard"),
-    ("New Application", "➕  New Application"),
-    ("Applications", "📋  Applications"),
-    ("Vendor Directory", "🏢  Vendor Directory"),
-    ("Analytics", "📈  Analytics"),
-    ("Settings", "⚙️  Settings"),
+NAV_SECTIONS = [
+    (
+        "Operations",
+        [
+            ("Dashboard", "📊  Dashboard"),
+            ("New Application", "➕  New Application"),
+            ("Applications", "📋  Applications"),
+        ],
+    ),
+    (
+        "Records & Insights",
+        [
+            ("Vendor Directory", "🏢  Vendor Directory"),
+            ("Analytics", "📈  Analytics"),
+        ],
+    ),
+    (
+        "System",
+        [
+            ("Settings", "⚙️  Settings"),
+        ],
+    ),
 ]
 
 if "current_page" not in st.session_state:
@@ -53,43 +76,57 @@ with st.sidebar:
         f"""
         <div class="vf-brand">
             <div class="vf-brand-row">
-                <div class="vf-brand-logo">🏢</div>
+                <div class="vf-brand-logo">VF</div>
                 <div>
                     <p class="vf-brand-title">{APP_NAME}</p>
                     <p class="vf-brand-sub">{APP_SUBTITLE}</p>
                 </div>
-            </div>
-            <div class="vf-live-pill">
-                <span class="vf-live-dot"></span> 12-Stage Engine Online
             </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    for key, label in NAV_ITEMS:
-        is_active = st.session_state["current_page"] == key
-        st.button(
-            label,
-            type="primary" if is_active else "secondary",
-            width="stretch",
-            key=f"nav_{key}",
-            on_click=_set_page,
-            args=(key,),
-        )
+    for section_title, items in NAV_SECTIONS:
+        st.markdown(f'<div class="vf-nav-section">{section_title}</div>', unsafe_allow_html=True)
+        for key, label in items:
+            is_active = st.session_state["current_page"] == key
+            st.button(
+                label,
+                type="primary" if is_active else "secondary",
+                width="stretch",
+                key=f"nav_{key}",
+                on_click=_set_page,
+                args=(key,),
+            )
 
-    st.markdown("<div style='height:2.5rem;'></div>", unsafe_allow_html=True)
-    st.divider()
+    st.markdown("<div style='height:1.25rem;'></div>", unsafe_allow_html=True)
 
-    with st.expander("Help & Support", expanded=False):
-        st.caption(
-            "1. **New Application** — submit a vendor or load a sample.\n"
-            "2. **Applications** — inspect 3-step checks and review decisions.\n"
-            "3. **Vendor Directory** — search approved vendors.\n"
-            "4. **Settings** — configure AI extraction and authenticity APIs."
-        )
+    # Compact System Status Widget
+    db_ok = os.path.exists(DB_PATH)
+    ai_ok = bool(get_groq_api_key() or get_gemini_api_key())
+    db_pill = status_badge("Connected" if db_ok else "Missing")
+    ai_pill = status_badge("Active" if ai_ok else "Rule Fallback")
 
-    st.caption(f"**Role:** Procurement Officer\n\nVersion {APP_VERSION}")
+    st.markdown(
+        f"""
+        <div class="vf-sys-widget">
+            <div class="vf-sys-title">System Status</div>
+            <div class="vf-sys-row">
+                <span>SQLite DB</span>
+                {db_pill}
+            </div>
+            <div class="vf-sys-row">
+                <span>AI Engine</span>
+                {ai_pill}
+            </div>
+            <div style="font-size:0.7rem; color:#64748B; margin-top:0.45rem; border-top:1px solid #E2E8F0; padding-top:0.4rem;">
+                Role: Procurement Officer · <span class="vf-mono">v{APP_VERSION}</span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
 # ---------------- LAZY PAGE ROUTING ----------------
 page = st.session_state["current_page"]
