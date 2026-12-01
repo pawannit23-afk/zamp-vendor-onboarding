@@ -557,19 +557,28 @@ def render_application_review() -> None:
                 p_hdr, p_dl = st.columns([3, 1.2])
                 with p_hdr:
                     st.markdown(f"**Viewing:** `{d_obj['file_name']}` ({d_obj['file_type']} · {d_obj['classified_type']})")
+                fpath = d_obj.get("storage_path", "")
+                raw_blob = d_obj.get("file_blob")
+                if isinstance(raw_blob, memoryview):
+                    raw_blob = bytes(raw_blob)
+                file_bytes_data = None
+                if fpath and os.path.exists(fpath):
+                    with open(fpath, "rb") as fb:
+                        file_bytes_data = fb.read()
+                elif raw_blob:
+                    file_bytes_data = bytes(raw_blob)
+
                 with p_dl:
-                    fpath = d_obj.get("storage_path", "")
-                    if fpath and os.path.exists(fpath):
-                        with open(fpath, "rb") as fb:
-                            st.download_button(
-                                "⬇ Download File",
-                                data=fb.read(),
-                                file_name=d_obj["file_name"],
-                                key=f"dl_doc_{selected_id}_{active_fname}",
-                                width="stretch",
-                            )
-                if d_obj.get("file_type") in ("PNG", "JPG", "JPEG") and d_obj.get("storage_path") and os.path.exists(d_obj["storage_path"]):
-                    st.image(d_obj["storage_path"], width=480)
+                    if file_bytes_data is not None:
+                        st.download_button(
+                            "⬇ Download File",
+                            data=file_bytes_data,
+                            file_name=d_obj["file_name"],
+                            key=f"dl_doc_{selected_id}_{active_fname}",
+                            width="stretch",
+                        )
+                if d_obj.get("file_type") in ("PNG", "JPG", "JPEG") and file_bytes_data is not None:
+                    st.image(file_bytes_data, width=480)
                 elif d_obj.get("extracted_text"):
                     st.code(d_obj["extracted_text"][:2000], language="text")
                 else:

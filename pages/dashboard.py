@@ -7,6 +7,8 @@ Recent Onboarding Runs interactive table, and Admin Vendor Self-Service Invite L
 from __future__ import annotations
 
 import html
+from urllib.parse import quote
+
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -83,6 +85,23 @@ def _build_dashboard_charts(rev: int, approved: int, pending: int, rejected: int
     return fig_donut, fig_line
 
 
+def _detect_app_base_url() -> str:
+    """Detects the live app base URL from request headers, falling back to localhost."""
+    try:
+        headers = st.context.headers
+        if headers:
+            lower_headers = {str(k).lower(): str(v) for k, v in headers.items()}
+            host = lower_headers.get("host", "").strip()
+            if host:
+                proto = lower_headers.get("x-forwarded-proto", "").split(",")[0].strip()
+                if not proto:
+                    proto = "http" if ("localhost" in host or host.startswith("127.0.0.1")) else "https"
+                return f"{proto}://{host}".rstrip("/")
+    except Exception:
+        pass
+    return "http://localhost:8501"
+
+
 def _render_admin_invite_card() -> None:
     """Admin-only Vendor Self-Service invite link generator and invitation status log."""
     with st.container(border=True):
@@ -141,16 +160,70 @@ def _render_admin_invite_card() -> None:
         last_inv = st.session_state.get("last_generated_invite")
         if isinstance(last_inv, dict) and last_inv.get("token"):
             tok = last_inv["token"]
+            v_name_inv = str(last_inv.get("vendor_name") or "").strip()
+            v_email_inv = str(last_inv.get("vendor_email") or "").strip()
             rel_link = f"?mode=vendor&token={tok}"
-            full_local_url = f"http://localhost:8501/{rel_link}"
+            base_url = _detect_app_base_url()
+            full_live_url = f"{base_url}/{rel_link}"
             st.success(f"Invitation token generated: `{tok}`")
             l1, l2 = st.columns(2)
             with l1:
                 st.caption("Query-string invite path (append to your app URL):")
                 st.code(rel_link, language=None)
             with l2:
-                st.caption("Local shareable URL (open in an incognito / vendor tab):")
-                st.code(full_local_url, language=None)
+                st.caption("Shareable Portal URL (open in an incognito / vendor tab):")
+                st.code(full_live_url, language=None)
+
+            greeting = f"Dear {v_name_inv} Team," if v_name_inv else "Hello,"
+            default_subject = (
+                f"Vendor Onboarding Invitation — {v_name_inv}"
+                if v_name_inv
+                else "Vendor Onboarding Invitation — VendorFlow AI"
+            )
+            default_body = (
+                f"{greeting}\n\n"
+                f"You have been invited to complete your vendor onboarding registration via our "
+                f"Vendor Self-Service Portal.\n\n"
+                f"Portal Link: {full_live_url}\n"
+                f"Invitation Token: {tok}\n\n"
+                f"Please use this single-use link to submit your company profile, tax details, "
+                f"banking information, and compliance documents.\n\n"
+                f"Regards,\n"
+                f"Procurement Onboarding Team"
+            )
+            st.markdown("**Vendor Invitation Email Draft**")
+            email_subj = st.text_input(
+                "Email Subject",
+                value=default_subject,
+                key=f"inv_email_subj_{tok}",
+            )
+            email_body = st.text_area(
+                "Email Body",
+                value=default_body,
+                height=165,
+                key=f"inv_email_body_{tok}",
+            )
+            mailto_url = (
+                f"mailto:{quote(v_email_inv)}"
+                f"?subject={quote(email_subj)}"
+                f"&body={quote(email_body)}"
+            )
+            em_c1, em_c2 = st.columns(2)
+            with em_c1:
+                st.download_button(
+                    "⬇ Download Email (.txt)",
+                    data=f"To: {v_email_inv}\nSubject: {email_subj}\n\n{email_body}",
+                    file_name=f"vendor_invite_{tok}.txt",
+                    mime="text/plain",
+                    key=f"dl_inv_email_{tok}",
+                    width="stretch",
+                )
+            with em_c2:
+                st.link_button(
+                    "✉️ Open in Email App",
+                    url=mailto_url,
+                    width="stretch",
+                )
 
         invites = list_fn()
         if invites:

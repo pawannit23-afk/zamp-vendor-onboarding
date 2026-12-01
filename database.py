@@ -1,5 +1,5 @@
 """
-SQLite database layer for VendorFlow AI.
+Dual database layer for VendorFlow AI (PostgreSQL via DATABASE_URL + SQLite fallback).
 Manages all core tables (vendors, vendor_applications, uploaded_documents,
 validation_results, processing_logs, decision_history, app_settings,
 and vendor_invitations) with transactional integrity and bank-account masking.
@@ -14,6 +14,12 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Dict, Generator, List, Optional
+
+try:
+    import psycopg2
+    import psycopg2.extras
+except ImportError:  # pragma: no cover - optional when running SQLite-only locally
+    psycopg2 = None  # type: ignore[assignment]
 
 from config import DATA_DIR, DB_PATH, DEFAULT_SETTINGS
 
@@ -46,8 +52,140 @@ def _bump_revision() -> None:
     DB_REVISION += 1
 
 
+def get_database_url() -> str:
+    """Returns normalized PostgreSQL connection URL from DATABASE_URL, or empty string."""
+    url = os.getenv("DATABASE_URL", "").strip()
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    return url
+
+
+def is_postgres_enabled(db_path: str = DB_PATH) -> bool:
+    """Uses PostgreSQL only when DATABASE_URL is set and targeting the default DB_PATH."""
+    if not get_database_url():
+        return False
+    try:
+        return os.path.abspath(db_path) == os.path.abspath(DB_PATH)
+    except Exception:
+        return db_path == DB_PATH
+
+
+def _translate_qmarks(sql: str) -> str:
+    """Replaces SQLite '?' placeholders with PostgreSQL '%s' outside single-quoted literals."""
+    out: List[str] = []
+    in_quote = False
+    i = 0
+    n = len(sql)
+    while i < n:
+        ch = sql[i]
+        if ch == "'":
+            out.append(ch)
+            if in_quote and i + 1 < n and sql[i + 1] == "'":
+                out.append("'")
+                i += 2
+                continue
+            in_quote = not in_quote
+        elif ch == "?" and not in_quote:
+            out.append("%s")
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _split_sql_statements(script: str) -> List[str]:
+    """Splits a SQL script on semicolons outside single-quoted literals."""
+    stmts: List[str] = []
+    buf: List[str] = []
+    in_quote = False
+    i = 0
+    n = len(script)
+    while i < n:
+        ch = script[i]
+        if ch == "'":
+            buf.append(ch)
+            if in_quote and i + 1 < n and script[i + 1] == "'":
+                buf.append("'")
+                i += 2
+                continue
+            in_quote = not in_quote
+        elif ch == ";" and not in_quote:
+            stmt = "".join(buf).strip()
+            if stmt:
+                stmts.append(stmt)
+            buf = []
+        else:
+            buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail:
+        stmts.append(tail)
+    return stmts
+
+
+class _PgCursorWrapper:
+    """Thin wrapper over psycopg2 RealDictCursor matching sqlite3.Cursor methods used here."""
+
+    def __init__(self, cur: Any):
+        self._cur = cur
+
+    @property
+    def rowcount(self) -> int:
+        return int(self._cur.rowcount)
+
+    def fetchone(self) -> Any:
+        return self._cur.fetchone()
+
+    def fetchall(self) -> List[Any]:
+        return self._cur.fetchall()
+
+
+class _PgConnectionWrapper:
+    """Thin wrapper over psycopg2 connection matching sqlite3.Connection methods used here."""
+
+    def __init__(self, conn: Any):
+        self._conn = conn
+
+    def execute(self, sql: str, params: Any = None) -> _PgCursorWrapper:
+        pg_sql = _translate_qmarks(sql)
+        cur = self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        if params is None:
+            cur.execute(pg_sql)
+        else:
+            cur.execute(pg_sql, tuple(params) if not isinstance(params, tuple) else params)
+        return _PgCursorWrapper(cur)
+
+    def executescript(self, script: str) -> None:
+        cur = self._conn.cursor()
+        for stmt in _split_sql_statements(script):
+            cur.execute(stmt)
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
+
+
 @contextmanager
-def get_connection(db_path: str = DB_PATH) -> Generator[sqlite3.Connection, None, None]:
+def get_connection(db_path: str = DB_PATH) -> Generator[Any, None, None]:
+    if is_postgres_enabled(db_path):
+        if psycopg2 is None:
+            raise RuntimeError("psycopg2-binary is required when DATABASE_URL is configured.")
+        conn = _PgConnectionWrapper(psycopg2.connect(get_database_url()))
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        return
+
     os.makedirs(os.path.dirname(os.path.abspath(db_path)), exist_ok=True)
     conn = sqlite3.connect(db_path, timeout=15.0)
     conn.row_factory = sqlite3.Row
@@ -64,15 +202,10 @@ def get_connection(db_path: str = DB_PATH) -> Generator[sqlite3.Connection, None
         conn.close()
 
 
-def init_db(db_path: str = DB_PATH) -> None:
-    """Creates all required SQLite tables once per process per database path."""
-    abs_path = os.path.abspath(db_path)
-    if abs_path in _INITIALIZED_DBS and os.path.exists(abs_path):
-        return
-    os.makedirs(os.path.dirname(abs_path), exist_ok=True)
-    with get_connection(db_path) as conn:
-        conn.executescript(
-            """
+def _schema_ddl(pg_mode: bool) -> str:
+    pk_auto = "SERIAL PRIMARY KEY" if pg_mode else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    blob_type = "BYTEA" if pg_mode else "BLOB"
+    return f"""
             CREATE TABLE IF NOT EXISTS vendors (
                 vendor_id TEXT PRIMARY KEY,
                 legal_name TEXT NOT NULL,
@@ -136,7 +269,7 @@ def init_db(db_path: str = DB_PATH) -> None:
                 decision_reason TEXT DEFAULT '',
                 human_review_required INTEGER DEFAULT 0,
                 is_sample INTEGER DEFAULT 0,
-                ai_extraction_json TEXT DEFAULT '{}',
+                ai_extraction_json TEXT DEFAULT '{{}}',
                 followup_subject TEXT DEFAULT '',
                 followup_message TEXT DEFAULT '',
                 followup_ready INTEGER DEFAULT 0,
@@ -145,13 +278,14 @@ def init_db(db_path: str = DB_PATH) -> None:
             );
 
             CREATE TABLE IF NOT EXISTS uploaded_documents (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk_auto},
                 application_id TEXT NOT NULL,
                 slot_key TEXT NOT NULL,
                 file_name TEXT NOT NULL,
                 file_type TEXT NOT NULL,
                 file_size_bytes INTEGER DEFAULT 0,
                 storage_path TEXT DEFAULT '',
+                file_blob {blob_type},
                 upload_status TEXT DEFAULT 'Uploaded',
                 classified_type TEXT DEFAULT 'Unrecognized Document',
                 extraction_status TEXT DEFAULT 'Pending',
@@ -163,7 +297,7 @@ def init_db(db_path: str = DB_PATH) -> None:
             );
 
             CREATE TABLE IF NOT EXISTS validation_results (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk_auto},
                 application_id TEXT NOT NULL,
                 validation_name TEXT NOT NULL,
                 result TEXT NOT NULL,
@@ -175,7 +309,7 @@ def init_db(db_path: str = DB_PATH) -> None:
             );
 
             CREATE TABLE IF NOT EXISTS processing_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk_auto},
                 application_id TEXT NOT NULL,
                 stage_number INTEGER NOT NULL,
                 stage_name TEXT NOT NULL,
@@ -189,7 +323,7 @@ def init_db(db_path: str = DB_PATH) -> None:
             );
 
             CREATE TABLE IF NOT EXISTS decision_history (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk_auto},
                 application_id TEXT NOT NULL,
                 previous_status TEXT DEFAULT '',
                 new_status TEXT NOT NULL,
@@ -218,8 +352,33 @@ def init_db(db_path: str = DB_PATH) -> None:
                 used_at TEXT DEFAULT ''
             );
             """
-        )
-    _INITIALIZED_DBS.add(abs_path)
+
+
+def init_db(db_path: str = DB_PATH) -> None:
+    """Creates all required tables once per process per database target (PostgreSQL or SQLite)."""
+    pg_mode = is_postgres_enabled(db_path)
+    if pg_mode:
+        cache_key = f"pg::{get_database_url()}"
+        if cache_key in _INITIALIZED_DBS:
+            return
+    else:
+        cache_key = os.path.abspath(db_path)
+        if cache_key in _INITIALIZED_DBS and os.path.exists(cache_key):
+            return
+        os.makedirs(os.path.dirname(cache_key), exist_ok=True)
+
+    with get_connection(db_path) as conn:
+        conn.executescript(_schema_ddl(pg_mode))
+        if pg_mode:
+            conn.execute("ALTER TABLE uploaded_documents ADD COLUMN IF NOT EXISTS file_blob BYTEA")
+        else:
+            cols = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(uploaded_documents)").fetchall()
+            }
+            if "file_blob" not in cols:
+                conn.execute("ALTER TABLE uploaded_documents ADD COLUMN file_blob BLOB")
+    _INITIALIZED_DBS.add(cache_key)
 
 
 def get_setting(key: str, default: Any = None, db_path: str = DB_PATH) -> Any:
@@ -359,19 +518,41 @@ def upsert_application(app_data: Dict[str, Any], db_path: str = DB_PATH) -> str:
     return app_id
 
 
+def _resolve_doc_blob(doc: Dict[str, Any]) -> Optional[bytes]:
+    raw_blob = doc.get("file_blob")
+    if raw_blob is None:
+        raw_blob = doc.get("file_bytes")
+    if raw_blob is None:
+        spath = str(doc.get("storage_path") or "").strip()
+        if spath and os.path.exists(spath):
+            try:
+                with open(spath, "rb") as fb:
+                    raw_blob = fb.read()
+            except OSError:
+                raw_blob = None
+    if raw_blob is None:
+        return None
+    if isinstance(raw_blob, memoryview):
+        return bytes(raw_blob)
+    if isinstance(raw_blob, bytearray):
+        return bytes(raw_blob)
+    return bytes(raw_blob)
+
+
 def replace_application_documents(application_id: str, docs: List[Dict[str, Any]], db_path: str = DB_PATH) -> None:
     init_db(db_path)
     now = utc_now_str()
     with get_connection(db_path) as conn:
         conn.execute("DELETE FROM uploaded_documents WHERE application_id = ?", (application_id,))
         for doc in docs:
+            file_blob = _resolve_doc_blob(doc)
             conn.execute(
                 """
                 INSERT INTO uploaded_documents (
                     application_id, slot_key, file_name, file_type, file_size_bytes,
-                    storage_path, upload_status, classified_type, extraction_status,
+                    storage_path, file_blob, upload_status, classified_type, extraction_status,
                     review_status, extracted_text, is_readable, uploaded_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     application_id,
@@ -380,6 +561,7 @@ def replace_application_documents(application_id: str, docs: List[Dict[str, Any]
                     doc.get("file_type", ""),
                     int(doc.get("file_size_bytes", 0)),
                     doc.get("storage_path", ""),
+                    file_blob,
                     doc.get("upload_status", "Uploaded"),
                     doc.get("classified_type", "Unrecognized Document"),
                     doc.get("extraction_status", "Pending"),
@@ -577,6 +759,16 @@ def list_applications(
         return [dict(r) for r in rows]
 
 
+def _normalize_doc_row(row: Any) -> Dict[str, Any]:
+    d = dict(row)
+    blob = d.get("file_blob")
+    if isinstance(blob, memoryview):
+        d["file_blob"] = bytes(blob)
+    elif isinstance(blob, bytearray):
+        d["file_blob"] = bytes(blob)
+    return d
+
+
 def get_application_documents(application_id: str, db_path: str = DB_PATH) -> List[Dict[str, Any]]:
     init_db(db_path)
     with get_connection(db_path) as conn:
@@ -584,7 +776,7 @@ def get_application_documents(application_id: str, db_path: str = DB_PATH) -> Li
             "SELECT * FROM uploaded_documents WHERE application_id = ? ORDER BY id ASC",
             (application_id,),
         ).fetchall()
-        return [dict(r) for r in rows]
+        return [_normalize_doc_row(r) for r in rows]
 
 
 def get_validation_results(application_id: str, db_path: str = DB_PATH) -> List[Dict[str, Any]]:
@@ -660,7 +852,7 @@ def get_all_documents(db_path: str = DB_PATH) -> List[Dict[str, Any]]:
     init_db(db_path)
     with get_connection(db_path) as conn:
         rows = conn.execute("SELECT * FROM uploaded_documents ORDER BY id DESC").fetchall()
-        return [dict(r) for r in rows]
+        return [_normalize_doc_row(r) for r in rows]
 
 
 def create_vendor_invitation(
@@ -717,9 +909,10 @@ def mark_invitation_used(token: str, application_id: str, db_path: str = DB_PATH
 def list_vendor_invitations(db_path: str = DB_PATH) -> List[Dict[str, Any]]:
     """Lists all vendor invitations ordered newest first."""
     init_db(db_path)
+    order_clause = "created_at DESC" if is_postgres_enabled(db_path) else "created_at DESC, rowid DESC"
     with get_connection(db_path) as conn:
         rows = conn.execute(
-            "SELECT * FROM vendor_invitations ORDER BY created_at DESC, rowid DESC"
+            f"SELECT * FROM vendor_invitations ORDER BY {order_clause}"
         ).fetchall()
         return [dict(r) for r in rows]
 

@@ -11,15 +11,22 @@ import types
 
 import config
 from database import (
+    _split_sql_statements,
+    _translate_qmarks,
     create_vendor_invitation,
     deactivate_vendor_invitation,
     delete_vendor_invitation,
+    get_application_documents,
+    get_database_url,
     get_db_revision,
     get_vendor_invitation,
     init_db,
+    is_postgres_enabled,
     list_vendor_invitations,
     mark_invitation_used,
+    replace_application_documents,
     save_setting,
+    upsert_application,
     utc_now_str,
 )
 
@@ -175,3 +182,71 @@ def test_revoked_invitation_blocks_vendor_portal(tmp_path, monkeypatch):
     combined = "\n".join(rendered_html)
     assert "This invitation link has been deactivated by the administrator and can no longer be used." in combined
     assert form_called == []
+
+
+def test_file_blob_persistence_and_disk_fallback(tmp_path):
+    db_file = str(tmp_path / "blobs.db")
+    init_db(db_file)
+    app_id = upsert_application(
+        {"application_id": "APP-BLOB-001", "legal_name": "Blob Corp", "status": "PENDING"},
+        db_path=db_file,
+    )
+
+    disk_file = tmp_path / "sample_pan.pdf"
+    disk_bytes = b"%PDF-1.4\nSample PAN Document"
+    disk_file.write_bytes(disk_bytes)
+    direct_bytes = b"\x89PNG\r\n\x1a\nFakeImageBytes"
+
+    replace_application_documents(
+        app_id,
+        [
+            {
+                "slot_key": "pan_document",
+                "file_name": "sample_pan.pdf",
+                "file_type": "PDF",
+                "file_size_bytes": len(disk_bytes),
+                "storage_path": str(disk_file),
+            },
+            {
+                "slot_key": "bank_proof",
+                "file_name": "cheque.png",
+                "file_type": "PNG",
+                "file_size_bytes": len(direct_bytes),
+                "storage_path": "",
+                "file_bytes": direct_bytes,
+            },
+        ],
+        db_path=db_file,
+    )
+
+    # Simulate ephemeral filesystem wipe (e.g., Render container sleep/restart)
+    disk_file.unlink()
+    assert not disk_file.exists()
+
+    docs = get_application_documents(app_id, db_path=db_file)
+    assert len(docs) == 2
+    assert isinstance(docs[0]["file_blob"], bytes)
+    assert docs[0]["file_blob"] == disk_bytes
+    assert isinstance(docs[1]["file_blob"], bytes)
+    assert docs[1]["file_blob"] == direct_bytes
+
+
+def test_database_url_detection_and_sql_translation(tmp_path, monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    assert get_database_url() == ""
+    assert is_postgres_enabled() is False
+    assert is_postgres_enabled(str(tmp_path / "local.db")) is False
+
+    monkeypatch.setenv("DATABASE_URL", "postgres://user:pass@host:5432/vendorflow")
+    assert get_database_url() == "postgresql://user:pass@host:5432/vendorflow"
+    assert is_postgres_enabled() is True
+    # Custom tmp_path DBs must always use SQLite so tests stay isolated
+    assert is_postgres_enabled(str(tmp_path / "isolated_test.db")) is False
+
+    translated = _translate_qmarks(
+        "SELECT * FROM t WHERE a = ? AND note = 'is it ok?' AND b = ?"
+    )
+    assert translated == "SELECT * FROM t WHERE a = %s AND note = 'is it ok?' AND b = %s"
+
+    stmts = _split_sql_statements("DELETE FROM a; INSERT INTO b VALUES ('x;y');")
+    assert stmts == ["DELETE FROM a", "INSERT INTO b VALUES ('x;y')"]
