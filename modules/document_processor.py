@@ -116,15 +116,17 @@ def extract_document_content(filename: str, file_bytes: bytes) -> Tuple[bool, st
             for page in reader.pages:
                 chunks.append(page.extract_text() or "")
             text = "\n".join(chunks).strip()
-            if not text:
+            if len(text) < 40:
                 ocr_text = _render_pdf_pages_for_ocr(file_bytes)
                 if ocr_text:
-                    return True, ocr_text, f"OCR extracted {len(ocr_text)} characters from scanned PDF."
-                return (
-                    False,
-                    "",
-                    "We could not read selectable text from this PDF (it may be a scanned image or blank).",
-                )
+                    combined = f"{text}\n{ocr_text}".strip() if text else ocr_text
+                    return True, combined, f"OCR extracted {len(combined)} characters from scanned PDF."
+                if not text:
+                    return (
+                        False,
+                        "",
+                        "We could not read selectable text from this PDF (it may be a scanned image or blank).",
+                    )
             return True, text, f"Extracted {len(text)} characters across {len(reader.pages)} page(s)."
         except Exception as exc:
             return False, "", f"We could not read this PDF file because it appears corrupted ({type(exc).__name__})."

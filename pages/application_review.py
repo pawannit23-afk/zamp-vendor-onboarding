@@ -474,7 +474,7 @@ def render_application_review() -> None:
                             append_decision_history(selected_id, app_row["status"], "REJECTED", "Manual Rejection", "Procurement Officer", rev_note.strip())
                             st.rerun()
 
-        if app_row["status"] in ("PENDING", "FLAGGED", "REJECTED"):
+        if app_row["status"] in ("APPROVED", "PENDING", "FLAGGED", "REJECTED"):
             st.markdown("<div style='margin-top:0.5rem'></div>", unsafe_allow_html=True)
             if st.button("Reopen for Vendor Correction", width="stretch", key=f"act_reopen_{selected_id}"):
                 from database import create_vendor_invitation

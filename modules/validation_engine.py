@@ -259,6 +259,47 @@ def validate_banking_details(app_data: Dict[str, Any]) -> List[Dict[str, str]]:
                     evidence=f"IFSC: {ifsc}",
                 )
             )
+            # Live Razorpay IFSC registry + Bank Name match check
+            bank_name = str(app_data.get("bank_name", "")).strip()
+            if bank_name:
+                rbi_bank = ""
+                ifsc_not_found = False
+                try:
+                    import requests
+                    resp = requests.get(f"https://ifsc.razorpay.com/{ifsc}", timeout=3.5)
+                    if resp.status_code == 404:
+                        ifsc_not_found = True
+                    elif resp.status_code == 200:
+                        rbi_bank = str((resp.json() or {}).get("BANK") or "").strip()
+                except Exception:
+                    pass
+
+                if ifsc_not_found:
+                    results.append(
+                        _result_row(
+                            "Banking Validation — IFSC & Bank Name Match",
+                            "MANUAL_REVIEW",
+                            f"IFSC code '{ifsc}' was not found in the RBI/NPCI IFSC registry.",
+                            evidence=f"Submitted IFSC: {ifsc} | Bank: {bank_name}",
+                            suggested_action="Verify the IFSC code on the vendor's cancelled cheque.",
+                        )
+                    )
+                elif rbi_bank:
+                    norm_sub = re.sub(r"[^a-z0-9\s]", " ", bank_name.lower()).split()
+                    norm_rbi = re.sub(r"[^a-z0-9\s]", " ", rbi_bank.lower()).split()
+                    stop = {"bank", "of", "india", "ltd", "limited", "the"}
+                    sub_tokens = {t for t in norm_sub if t not in stop and len(t) > 1}
+                    rbi_tokens = {t for t in norm_rbi if t not in stop and len(t) > 1}
+                    if sub_tokens and rbi_tokens and not (sub_tokens & rbi_tokens):
+                        results.append(
+                            _result_row(
+                                "Banking Validation — IFSC & Bank Name Match",
+                                "MANUAL_REVIEW",
+                                f"Submitted Bank Name ('{bank_name}') does not match the bank for IFSC '{ifsc}' ('{rbi_bank}').",
+                                evidence=f"Form Bank: {bank_name} | IFSC Registry Bank: {rbi_bank}",
+                                suggested_action="Confirm the bank name and IFSC code on the cancelled cheque.",
+                            )
+                        )
 
     # Account holder vs Legal company name comparison
     if not holder_name or not legal_name:
@@ -413,6 +454,13 @@ def validate_documents_and_consistency(
         if ai_extraction.get("conflicts"):
             conflicts.extend(ai_extraction["conflicts"])
 
+    unreadable_ocr_docs = [
+        doc.get("file_name", doc.get("classified_type", "document"))
+        for doc in uploaded_docs
+        if doc.get("classified_type") in ("PAN Document", "GST Certificate", "Cancelled Cheque / Bank Proof")
+        and not str(doc.get("extracted_text") or "").strip()
+    ]
+
     if conflicts:
         results.append(
             _result_row(
@@ -421,6 +469,16 @@ def validate_documents_and_consistency(
                 f"Conflicting information found between the registration form and uploaded documents: {'; '.join(conflicts)}.",
                 evidence="; ".join(conflicts),
                 suggested_action="Review the uploaded documents alongside the form and confirm accurate values.",
+            )
+        )
+    elif unreadable_ocr_docs:
+        results.append(
+            _result_row(
+                "Document Validation — OCR Extraction",
+                "MANUAL_REVIEW",
+                f"Could not extract readable text from: {', '.join(unreadable_ocr_docs)}. Manual verification required.",
+                evidence=f"Empty OCR text: {', '.join(unreadable_ocr_docs)}",
+                suggested_action="Inspect the uploaded document image/PDF manually or request a clearer copy.",
             )
         )
     elif not missing_docs and uploaded_docs:
