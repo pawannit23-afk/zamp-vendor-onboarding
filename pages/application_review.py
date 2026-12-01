@@ -414,9 +414,9 @@ def render_application_review() -> None:
                     key=f"rev_override_chk_{selected_id}",
                 )
 
-                act1, act2, act3, act4, act5 = st.columns(5)
+                act1, act2, act3, act4, act5 = st.columns([1.0, 1.15, 0.95, 1.1, 0.85])
                 with act1:
-                    if st.button("Mark Reviewed", width="stretch", key=f"act_reviewed_{selected_id}"):
+                    if st.button("Reviewed", width="stretch", key=f"act_reviewed_{selected_id}"):
                         upd = dict(app_row)
                         upd["assigned_reviewer"] = "Procurement Officer (Reviewed)"
                         upsert_application(upd)
@@ -441,7 +441,7 @@ def render_application_review() -> None:
                         append_decision_history(selected_id, app_row["status"], "PENDING", "Escalation", "Procurement Officer", upd["decision_reason"])
                         st.rerun()
                 with act4:
-                    if st.button("Approve Vendor", type="primary", width="stretch", key=f"act_approve_{selected_id}"):
+                    if st.button("Approve", type="primary", width="stretch", key=f"act_approve_{selected_id}"):
                         if has_unresolved_checks and (not override_confirm or not rev_note.strip()):
                             st.error("Check Authorization Override and enter a reason to approve with unresolved checks.")
                         else:

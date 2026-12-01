@@ -216,7 +216,7 @@ def render_vendor_database() -> None:
     if related_apps:
         with st.container(border=True):
             st.markdown(f"**Onboarding Application History ({len(related_apps)})**")
-            for ra in related_apps:
+            for idx, ra in enumerate(related_apps):
                 raid = ra["application_id"]
                 raw_reason = str(ra.get("decision_reason") or "").strip()
                 short_reason = raw_reason.split(".")[0][:75] if raw_reason else "Processed"
@@ -238,4 +238,5 @@ def render_vendor_database() -> None:
                         on_click=_open_app_review,
                         args=(raid,),
                     )
-                st.divider()
+                if idx < len(related_apps) - 1:
+                    st.divider()

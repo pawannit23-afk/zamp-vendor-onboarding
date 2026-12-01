@@ -32,6 +32,7 @@ def _build_analytics_charts(rev: int, include_samples: bool, apps: list, validat
     fig1.update_layout(
         height=250,
         margin=dict(t=10, b=10, l=10, r=10),
+        yaxis_dtick=1,
         showlegend=False,
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
@@ -63,6 +64,7 @@ def _build_analytics_charts(rev: int, include_samples: bool, apps: list, validat
         fig3.update_layout(
             height=250,
             margin=dict(t=10, b=10, l=10, r=10),
+            yaxis_title="Count",
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(0,0,0,0)",
             font=dict(color="#475569"),
