@@ -230,6 +230,7 @@ def _render_admin_invite_card() -> None:
             st.markdown("**Recent Vendor Invitations**")
             delete_fn = getattr(database, "delete_vendor_invitation", None)
             deactivate_fn = getattr(database, "deactivate_vendor_invitation", None)
+            reactivate_fn = getattr(database, "reactivate_vendor_invitation", None)
             for inv in invites[:8]:
                 tok = str(inv.get("token") or "")
                 v_name = str(inv.get("vendor_name") or "").strip() or "General Vendor Invite"
@@ -279,6 +280,15 @@ def _render_admin_invite_card() -> None:
                                 if isinstance(last_gen, dict) and last_gen.get("token") == tok:
                                     st.session_state.pop("last_generated_invite", None)
                                 st.toast(f"Deactivated invitation {tok}")
+                                st.rerun()
+                        elif inv_status in ("USED", "REVOKED") and callable(reactivate_fn):
+                            if st.button(
+                                "Reopen",
+                                key=f"reopen_inv_{tok}",
+                                width="stretch",
+                            ):
+                                reactivate_fn(tok)
+                                st.toast(f"Reopened invitation {tok}")
                                 st.rerun()
                     with c_del:
                         if callable(delete_fn) and st.button(

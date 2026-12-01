@@ -962,3 +962,18 @@ def deactivate_vendor_invitation(token: str, db_path: str = DB_PATH) -> bool:
     if deactivated:
         _bump_revision()
     return deactivated
+
+
+def reactivate_vendor_invitation(token: str, db_path: str = DB_PATH) -> bool:
+    """Reopens a USED or REVOKED vendor invitation token by setting status back to ACTIVE."""
+    init_db(db_path)
+    clean_token = str(token or "").strip()
+    with get_connection(db_path) as conn:
+        cur = conn.execute(
+            "UPDATE vendor_invitations SET status = 'ACTIVE', used_at = NULL WHERE token = ? AND status IN ('USED', 'REVOKED')",
+            (clean_token,),
+        )
+        reactivated = cur.rowcount > 0
+    if reactivated:
+        _bump_revision()
+    return reactivated
