@@ -50,11 +50,11 @@ def status_badge(status: str) -> str:
     ):
         cls = "vf-badge-amber"
     elif (
-        s in ("REJECTED", "FLAGGED", "FAIL", "FAILED", "UNREADABLE", "NOT PROVIDED", "INVALID", "NOT CONFIGURED", "CANCELLED")
+        s in ("REJECTED", "FLAGGED", "FAIL", "FAILED", "UNREADABLE", "NOT PROVIDED", "INVALID", "NOT CONFIGURED", "CANCELLED", "EXPIRED", "REVOKED")
         or s.startswith("REJECTED:")
     ):
         cls = "vf-badge-red"
-    elif s in ("SUBMITTED", "INFO", "CLASSIFIED", "IMAGE READY") or s.startswith("TOTAL"):
+    elif s in ("SUBMITTED", "INFO", "CLASSIFIED", "IMAGE READY", "USED") or s.startswith("TOTAL"):
         cls = "vf-badge-blue"
     else:
         cls = "vf-badge-gray"
@@ -62,6 +62,24 @@ def status_badge(status: str) -> str:
         f'<span class="vf-badge {cls}">'
         f'<span class="vf-badge-dot"></span>'
         f"{html.escape(str(status))}"
+        f"</span>"
+    )
+
+
+def render_role_badge(role: str) -> str:
+    """Renders a compact sidebar Admin / Reviewer / Vendor role badge."""
+    raw = str(role or "Reviewer").strip()
+    rl = raw.lower()
+    if "admin" in rl:
+        cls = "vf-role-badge-admin"
+    elif "vendor" in rl or "applicant" in rl or "portal" in rl:
+        cls = "vf-role-badge-vendor"
+    else:
+        cls = "vf-role-badge-reviewer"
+    return (
+        f'<span class="vf-role-badge {cls}">'
+        f'<span class="vf-role-badge-dot"></span>'
+        f"{html.escape(raw or 'Reviewer')}"
         f"</span>"
     )
 
