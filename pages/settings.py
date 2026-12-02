@@ -17,14 +17,20 @@ from config import (
     APP_VERSION,
     DB_PATH,
     DOCUMENT_SLOTS,
+    OCR_DPI,
+    OCR_ENABLED,
+    OCR_LANGUAGE,
+    OCR_MAX_PAGES,
     SUPPORTED_COUNTRIES,
     VENDOR_CATEGORIES,
     get_gemini_api_key,
     get_groq_api_key,
 )
-from database import get_connection, get_setting, save_setting
+from database import get_connection, get_setting, is_postgres_enabled, save_setting
 from modules.data_cache import get_apps_cached
+from modules.document_processor import get_ocr_engine_diagnostics
 from modules.seed_data import seed_initial_sample_data_if_empty
+from modules.storage_manager import check_storage_health
 from modules.ui_components import engine_tag, render_page_header, status_badge
 
 
@@ -248,16 +254,46 @@ def render_settings() -> None:
         with st.container(border=True):
             st.html(
                 f"<div style='display:inline-flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.35rem;'>"
-                f"<strong style='font-size:0.98rem; color:#0F172A;'>SQLite Persistence &amp; System Info</strong>{engine_tag('DB Check')}</div>"
+                f"<strong style='font-size:0.98rem; color:#0F172A;'>Database, Storage &amp; OCR Health</strong>{engine_tag('System Check')}</div>"
             )
+            pg_active = is_postgres_enabled()
             db_exists = os.path.exists(DB_PATH)
             db_size_kb = round(os.path.getsize(DB_PATH) / 1024, 1) if db_exists else 0
+            db_lbl = "PostgreSQL (DATABASE_URL)" if pg_active else f"SQLite ({db_size_kb} KB)"
             st.markdown(
-                f"SQLite Storage: {status_badge('Connected' if db_exists else 'Missing')} &nbsp;·&nbsp; "
-                f"<span class='vf-mono' style='font-size:0.8rem;'>{db_size_kb} KB</span> &nbsp;·&nbsp; "
+                f"Database: {status_badge('Connected' if (pg_active or db_exists) else 'Missing')} &nbsp;·&nbsp; "
+                f"<span class='vf-mono' style='font-size:0.8rem;'>{html.escape(db_lbl)}</span> &nbsp;·&nbsp; "
                 f"**{APP_NAME}** <span class='vf-mono'>v{APP_VERSION}</span>",
                 unsafe_allow_html=True,
             )
+
+            storage_health = check_storage_health()
+            st_healthy = bool(storage_health.get("healthy"))
+            st_prov = str(storage_health.get("active_provider") or storage_health.get("provider") or "unknown")
+            st.markdown(
+                f"Private Storage: {status_badge('Connected' if st_healthy else 'Failed')} &nbsp;·&nbsp; "
+                f"<span class='vf-mono' style='font-size:0.8rem;'>{html.escape(st_prov)}</span>",
+                unsafe_allow_html=True,
+            )
+            st.caption(str(storage_health.get("message") or ""))
+
+            ocr_diag = get_ocr_engine_diagnostics()
+            if not OCR_ENABLED:
+                ocr_badge = status_badge("Disabled")
+            elif ocr_diag.get("available"):
+                ocr_badge = status_badge("Connected")
+            elif ocr_diag.get("error_category") in ("missing_dependency", "init_error"):
+                ocr_badge = status_badge("Failed")
+            else:
+                ocr_badge = status_badge("Ready")
+            st.markdown(
+                f"Hybrid OCR Engine: {ocr_badge} &nbsp;·&nbsp; "
+                f"<span class='vf-mono' style='font-size:0.8rem;'>{html.escape(str(ocr_diag.get('engine', 'uninitialized')))} "
+                f"({OCR_DPI} DPI · max {OCR_MAX_PAGES}p · {OCR_LANGUAGE})</span>",
+                unsafe_allow_html=True,
+            )
+            if ocr_diag.get("error_message"):
+                st.caption(str(ocr_diag["error_message"]))
 
             confirm_reset = st.checkbox(
                 "Confirm reset — clears all submissions and restores sample data",

@@ -24,6 +24,7 @@ from config import (
 from database import mask_account_number, upsert_application
 from modules.data_cache import get_apps_cached
 from modules.document_processor import process_document_upload
+from modules.storage_manager import StorageError
 from modules.ui_components import (
     compute_risk_score,
     engine_tag,
@@ -624,13 +625,17 @@ def render_new_application() -> None:
                             for item in streamed:
                                 render_timeline_stage(item)
 
-                    res = process_vendor_application(
-                        app_record,
-                        raw_files=raw_files,
-                        unstructured_text=st.session_state.get("unstructured_input", ""),
-                        run_ai_extraction=bool(st.session_state.get("used_ai_autofill")),
-                        stage_callback=on_stage,
-                    )
-                    st.session_state["live_run_result"] = res
-                    st.session_state["selected_application_id"] = app_record["application_id"]
-                    st.rerun()
+                    try:
+                        res = process_vendor_application(
+                            app_record,
+                            raw_files=raw_files,
+                            unstructured_text=st.session_state.get("unstructured_input", ""),
+                            run_ai_extraction=bool(st.session_state.get("used_ai_autofill")),
+                            stage_callback=on_stage,
+                        )
+                    except StorageError as exc:
+                        st.error(f"Document storage failed — application could not be submitted: {exc}")
+                    else:
+                        st.session_state["live_run_result"] = res
+                        st.session_state["selected_application_id"] = app_record["application_id"]
+                        st.rerun()

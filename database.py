@@ -280,19 +280,30 @@ def _schema_ddl(pg_mode: bool) -> str:
             CREATE TABLE IF NOT EXISTS uploaded_documents (
                 id {pk_auto},
                 application_id TEXT NOT NULL,
+                document_id TEXT DEFAULT '',
+                vendor_id TEXT DEFAULT '',
                 slot_key TEXT NOT NULL,
+                document_type TEXT DEFAULT '',
                 file_name TEXT NOT NULL,
                 file_type TEXT NOT NULL,
+                mime_type TEXT DEFAULT '',
+                file_size INTEGER DEFAULT 0,
                 file_size_bytes INTEGER DEFAULT 0,
+                storage_provider TEXT DEFAULT '',
+                storage_key TEXT DEFAULT '',
                 storage_path TEXT DEFAULT '',
                 file_blob {blob_type},
+                checksum_sha256 TEXT DEFAULT '',
                 upload_status TEXT DEFAULT 'Uploaded',
                 classified_type TEXT DEFAULT 'Unrecognized Document',
                 extraction_status TEXT DEFAULT 'Pending',
+                processing_status TEXT DEFAULT 'Pending',
                 review_status TEXT DEFAULT 'Pending Review',
                 extracted_text TEXT DEFAULT '',
+                extraction_metadata_json TEXT DEFAULT '{{}}',
                 is_readable INTEGER DEFAULT 1,
                 uploaded_at TEXT NOT NULL,
+                upload_timestamp TEXT DEFAULT '',
                 FOREIGN KEY (application_id) REFERENCES vendor_applications(application_id) ON DELETE CASCADE
             );
 
@@ -369,16 +380,38 @@ def init_db(db_path: str = DB_PATH) -> None:
 
     with get_connection(db_path) as conn:
         conn.executescript(_schema_ddl(pg_mode))
-        if pg_mode:
-            conn.execute("ALTER TABLE uploaded_documents ADD COLUMN IF NOT EXISTS file_blob BYTEA")
-        else:
-            cols = {
-                row["name"]
-                for row in conn.execute("PRAGMA table_info(uploaded_documents)").fetchall()
-            }
-            if "file_blob" not in cols:
-                conn.execute("ALTER TABLE uploaded_documents ADD COLUMN file_blob BLOB")
+        _migrate_uploaded_documents_columns(conn, pg_mode)
     _INITIALIZED_DBS.add(cache_key)
+
+
+def _migrate_uploaded_documents_columns(conn: Any, pg_mode: bool) -> None:
+    """Safely adds storage & metadata columns to uploaded_documents on existing DBs."""
+    blob_type = "BYTEA" if pg_mode else "BLOB"
+    new_columns = [
+        ("file_blob", blob_type),
+        ("document_id", "TEXT DEFAULT ''"),
+        ("vendor_id", "TEXT DEFAULT ''"),
+        ("document_type", "TEXT DEFAULT ''"),
+        ("mime_type", "TEXT DEFAULT ''"),
+        ("file_size", "INTEGER DEFAULT 0"),
+        ("storage_provider", "TEXT DEFAULT ''"),
+        ("storage_key", "TEXT DEFAULT ''"),
+        ("checksum_sha256", "TEXT DEFAULT ''"),
+        ("upload_timestamp", "TEXT DEFAULT ''"),
+        ("processing_status", "TEXT DEFAULT 'Pending'"),
+        ("extraction_metadata_json", "TEXT DEFAULT '{}'"),
+    ]
+    if pg_mode:
+        for col_name, col_def in new_columns:
+            conn.execute(f"ALTER TABLE uploaded_documents ADD COLUMN IF NOT EXISTS {col_name} {col_def}")
+    else:
+        existing_cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(uploaded_documents)").fetchall()
+        }
+        for col_name, col_def in new_columns:
+            if col_name not in existing_cols:
+                conn.execute(f"ALTER TABLE uploaded_documents ADD COLUMN {col_name} {col_def}")
 
 
 def get_setting(key: str, default: Any = None, db_path: str = DB_PATH) -> Any:
@@ -539,39 +572,92 @@ def _resolve_doc_blob(doc: Dict[str, Any]) -> Optional[bytes]:
     return bytes(raw_blob)
 
 
+def _serialize_metadata_json(raw: Any) -> str:
+    if isinstance(raw, str):
+        return raw or "{}"
+    if raw is None:
+        return "{}"
+    try:
+        return json.dumps(raw)
+    except Exception:
+        return "{}"
+
+
 def replace_application_documents(application_id: str, docs: List[Dict[str, Any]], db_path: str = DB_PATH) -> None:
     init_db(db_path)
     now = utc_now_str()
+    from modules.storage_manager import compute_sha256
+
     with get_connection(db_path) as conn:
         conn.execute("DELETE FROM uploaded_documents WHERE application_id = ?", (application_id,))
         for doc in docs:
             file_blob = _resolve_doc_blob(doc)
+            size_val = int(
+                doc.get("file_size")
+                if doc.get("file_size") is not None
+                else doc.get("file_size_bytes") or (len(file_blob) if file_blob else 0)
+            )
+            checksum = str(doc.get("checksum_sha256") or "").strip()
+            if not checksum and file_blob:
+                checksum = compute_sha256(file_blob)
+            doc_id = str(doc.get("document_id") or "").strip() or f"DOC-{uuid.uuid4().hex[:12].upper()}"
+            upload_ts = str(doc.get("upload_timestamp") or doc.get("uploaded_at") or now)
+            doc_type = str(doc.get("document_type") or doc.get("classified_type") or "Unrecognized Document")
+            proc_status = str(doc.get("processing_status") or doc.get("extraction_status") or "Pending")
+            meta_json = _serialize_metadata_json(
+                doc.get("extraction_metadata_json") if "extraction_metadata_json" in doc else doc.get("extraction_metadata")
+            )
+
             conn.execute(
                 """
                 INSERT INTO uploaded_documents (
-                    application_id, slot_key, file_name, file_type, file_size_bytes,
-                    storage_path, file_blob, upload_status, classified_type, extraction_status,
-                    review_status, extracted_text, is_readable, uploaded_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    application_id, document_id, vendor_id, slot_key, document_type,
+                    file_name, file_type, mime_type, file_size, file_size_bytes,
+                    storage_provider, storage_key, storage_path, file_blob, checksum_sha256,
+                    upload_status, classified_type, extraction_status, processing_status,
+                    review_status, extracted_text, extraction_metadata_json, is_readable,
+                    uploaded_at, upload_timestamp
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     application_id,
+                    doc_id,
+                    str(doc.get("vendor_id") or ""),
                     doc.get("slot_key", "other_compliance"),
+                    doc_type,
                     doc.get("file_name", ""),
                     doc.get("file_type", ""),
-                    int(doc.get("file_size_bytes", 0)),
+                    str(doc.get("mime_type") or ""),
+                    size_val,
+                    size_val,
+                    str(doc.get("storage_provider") or ""),
+                    str(doc.get("storage_key") or ""),
                     doc.get("storage_path", ""),
                     file_blob,
+                    checksum,
                     doc.get("upload_status", "Uploaded"),
-                    doc.get("classified_type", "Unrecognized Document"),
-                    doc.get("extraction_status", "Pending"),
+                    doc.get("classified_type", doc_type),
+                    doc.get("extraction_status", proc_status),
+                    proc_status,
                     doc.get("review_status", "Pending Review"),
                     doc.get("extracted_text", ""),
+                    meta_json,
                     1 if doc.get("is_readable", True) else 0,
-                    doc.get("uploaded_at", now),
+                    doc.get("uploaded_at", upload_ts),
+                    upload_ts,
                 ),
             )
     _bump_revision()
+
+
+def save_uploaded_documents(
+    application_id: str,
+    docs: List[Dict[str, Any]],
+    db_path: str = DB_PATH,
+) -> List[Dict[str, Any]]:
+    """Persists uploaded document records (including storage & extraction metadata) and returns them."""
+    replace_application_documents(application_id, docs, db_path=db_path)
+    return get_application_documents(application_id, db_path=db_path)
 
 
 def save_validation_results(application_id: str, results: List[Dict[str, Any]], db_path: str = DB_PATH) -> None:
@@ -784,6 +870,16 @@ def _normalize_doc_row(row: Any) -> Dict[str, Any]:
         d["file_blob"] = bytes(blob)
     elif isinstance(blob, bytearray):
         d["file_blob"] = bytes(blob)
+    if not d.get("file_size") and d.get("file_size_bytes"):
+        d["file_size"] = d["file_size_bytes"]
+    if not d.get("document_type") and d.get("classified_type"):
+        d["document_type"] = d["classified_type"]
+    if not d.get("upload_timestamp") and d.get("uploaded_at"):
+        d["upload_timestamp"] = d["uploaded_at"]
+    if not d.get("processing_status") and d.get("extraction_status"):
+        d["processing_status"] = d["extraction_status"]
+    if "extraction_metadata_json" not in d or d["extraction_metadata_json"] is None:
+        d["extraction_metadata_json"] = "{}"
     return d
 
 
@@ -795,6 +891,18 @@ def get_application_documents(application_id: str, db_path: str = DB_PATH) -> Li
             (application_id,),
         ).fetchall()
         return [_normalize_doc_row(r) for r in rows]
+
+
+def get_application_bundle(application_id: str, db_path: str = DB_PATH) -> Dict[str, Any]:
+    """Returns full application bundle (application, documents, validations, logs, history)."""
+    init_db(db_path)
+    return {
+        "application": get_application(application_id, db_path=db_path),
+        "documents": get_application_documents(application_id, db_path=db_path),
+        "validations": get_validation_results(application_id, db_path=db_path),
+        "logs": get_processing_logs(application_id, db_path=db_path),
+        "history": get_decision_history(application_id, db_path=db_path),
+    }
 
 
 def get_validation_results(application_id: str, db_path: str = DB_PATH) -> List[Dict[str, Any]]:
@@ -977,3 +1085,172 @@ def reactivate_vendor_invitation(token: str, db_path: str = DB_PATH) -> bool:
     if reactivated:
         _bump_revision()
     return reactivated
+
+
+def migrate_existing_documents_to_storage(
+    target_provider: Optional[str] = None,
+    db_path: str = DB_PATH,
+) -> Dict[str, Any]:
+    """
+    Idempotently migrates existing uploaded_documents (from local disk or DB file_blob)
+    to the configured target storage provider, verifying SHA-256 checksums before
+    updating database metadata and preserving originals on failure.
+    """
+    init_db(db_path)
+    from modules.storage_manager import (
+        PROVIDER_POSTGRES_BLOB,
+        StorageManager,
+        compute_sha256,
+        verify_checksum,
+    )
+
+    manager = StorageManager(provider_override=target_provider)
+    resolved_provider = manager.active_provider
+
+    summary: Dict[str, Any] = {
+        "target_provider": resolved_provider,
+        "total": 0,
+        "migrated": 0,
+        "skipped": 0,
+        "failed": 0,
+        "errors": [],
+    }
+
+    with get_connection(db_path) as conn:
+        rows = conn.execute("SELECT * FROM uploaded_documents ORDER BY id ASC").fetchall()
+
+    docs = [_normalize_doc_row(r) for r in rows]
+    summary["total"] = len(docs)
+
+    for doc in docs:
+        row_id = doc["id"]
+        app_id = doc.get("application_id", "")
+        slot_key = doc.get("slot_key", "other_compliance")
+        file_name = doc.get("file_name") or "document.bin"
+        existing_provider = str(doc.get("storage_provider") or "").strip()
+        existing_key = str(doc.get("storage_key") or "").strip()
+        existing_checksum = str(doc.get("checksum_sha256") or "").strip()
+
+        # Idempotent skip: already stored on target_provider with valid key, checksum, and object present
+        if (
+            existing_provider == resolved_provider
+            and existing_key
+            and existing_checksum
+            and manager.file_exists(
+                existing_key,
+                storage_provider=resolved_provider,
+                fallback_blob=doc.get("file_blob") if resolved_provider == PROVIDER_POSTGRES_BLOB else None,
+            )
+        ):
+            summary["skipped"] += 1
+            continue
+
+        # Resolve source bytes from blob, local disk path, or existing storage key
+        source_bytes: Optional[bytes] = _resolve_doc_blob(doc)
+        if source_bytes is None and existing_key:
+            try:
+                source_bytes = manager.get_file(
+                    existing_key,
+                    storage_provider=existing_provider or None,
+                )
+            except Exception:
+                source_bytes = None
+
+        if not source_bytes:
+            summary["failed"] += 1
+            summary["errors"].append(
+                f"doc id={row_id} ({file_name}): no source bytes available for migration."
+            )
+            continue
+
+        expected_sha256 = compute_sha256(source_bytes)
+        try:
+            upload_meta = manager.save_file(
+                application_id=app_id,
+                slot_key=slot_key,
+                filename=file_name,
+                file_bytes=source_bytes,
+                mime_type=str(doc.get("mime_type") or ""),
+            )
+            new_key = upload_meta["storage_key"]
+            new_provider = upload_meta["storage_provider"]
+            if not verify_checksum(source_bytes, upload_meta.get("checksum_sha256", "")):
+                raise RuntimeError("Uploaded checksum mismatch.")
+
+            # For external/local object backends, read back and verify before touching DB
+            if new_provider != PROVIDER_POSTGRES_BLOB:
+                readback = manager.get_file(
+                    new_key,
+                    storage_provider=new_provider,
+                    expected_checksum=expected_sha256,
+                )
+                if readback is None:
+                    raise RuntimeError("Verification readback returned None.")
+
+            doc_id = str(doc.get("document_id") or "").strip() or f"DOC-{uuid.uuid4().hex[:12].upper()}"
+            upload_ts = str(doc.get("upload_timestamp") or doc.get("uploaded_at") or utc_now_str())
+
+            with get_connection(db_path) as conn:
+                if new_provider == PROVIDER_POSTGRES_BLOB:
+                    conn.execute(
+                        """
+                        UPDATE uploaded_documents
+                        SET document_id = ?,
+                            storage_provider = ?,
+                            storage_key = ?,
+                            checksum_sha256 = ?,
+                            file_size = ?,
+                            file_size_bytes = ?,
+                            mime_type = ?,
+                            upload_timestamp = ?,
+                            file_blob = ?
+                        WHERE id = ?
+                        """,
+                        (
+                            doc_id,
+                            new_provider,
+                            new_key,
+                            expected_sha256,
+                            len(source_bytes),
+                            len(source_bytes),
+                            upload_meta.get("mime_type", ""),
+                            upload_ts,
+                            source_bytes,
+                            row_id,
+                        ),
+                    )
+                else:
+                    conn.execute(
+                        """
+                        UPDATE uploaded_documents
+                        SET document_id = ?,
+                            storage_provider = ?,
+                            storage_key = ?,
+                            checksum_sha256 = ?,
+                            file_size = ?,
+                            file_size_bytes = ?,
+                            mime_type = ?,
+                            upload_timestamp = ?
+                        WHERE id = ?
+                        """,
+                        (
+                            doc_id,
+                            new_provider,
+                            new_key,
+                            expected_sha256,
+                            len(source_bytes),
+                            len(source_bytes),
+                            upload_meta.get("mime_type", ""),
+                            upload_ts,
+                            row_id,
+                        ),
+                    )
+            summary["migrated"] += 1
+        except Exception as exc:
+            # Originals (file_blob, storage_path, existing DB fields) remain untouched
+            summary["failed"] += 1
+            summary["errors"].append(f"doc id={row_id} ({file_name}): {exc}")
+
+    if summary["migrated"] > 0:
+        _bump_revision()
+    return summary

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import time
+import uuid
 from typing import Any, Callable, Dict, List, Optional
 
 from config import DB_PATH
@@ -28,6 +29,7 @@ from modules.document_processor import process_document_upload
 from modules.duplicate_detector import check_duplicates
 from modules.external_verification import run_document_authenticity_checks
 from modules.gemini_extractor import extract_vendor_information_with_gemini
+from modules.storage_manager import StorageError, save_file
 from modules.validation_engine import (
     validate_banking_details,
     validate_documents_and_consistency,
@@ -81,16 +83,60 @@ def process_vendor_application(
     if raw_files:
         processed_docs = []
         for f in raw_files:
-            processed_docs.append(
-                process_document_upload(
-                    application_id=app_id,
-                    slot_key=f.get("slot_key", "other_compliance"),
-                    filename=f.get("file_name", "document.pdf"),
-                    file_bytes=f.get("file_bytes", b""),
-                )
+            slot_key = f.get("slot_key", "other_compliance")
+            filename = f.get("file_name", "document.pdf")
+            file_bytes = f.get("file_bytes", b"")
+            doc_rec = process_document_upload(
+                application_id=app_id,
+                slot_key=slot_key,
+                filename=filename,
+                file_bytes=file_bytes,
             )
-    unreadable_count = sum(1 for d in processed_docs if not d.get("is_readable", True))
-    s2_status = "Requires Review" if unreadable_count > 0 else "Completed"
+            if doc_rec.get("upload_status") != "Invalid":
+                try:
+                    storage_meta = save_file(
+                        application_id=app_id,
+                        slot_key=slot_key,
+                        filename=filename,
+                        file_bytes=file_bytes,
+                    )
+                except StorageError as exc:
+                    s2_fail = build_stage_log(
+                        2,
+                        "Document Processing",
+                        "Failed",
+                        (time.perf_counter() - t0) * 1000,
+                        f"Storage upload failed for '{filename}'.",
+                        str(exc),
+                        error_message=str(exc),
+                    )
+                    record_stage(s2_fail)
+                    save_processing_logs(app_id, logs, db_path)
+                    raise
+                doc_rec["storage_provider"] = storage_meta.get("storage_provider", "")
+                doc_rec["storage_key"] = storage_meta.get("storage_key", "")
+                if storage_meta.get("storage_path"):
+                    doc_rec["storage_path"] = storage_meta["storage_path"]
+                doc_rec["mime_type"] = storage_meta.get("mime_type", "")
+                doc_rec["file_size"] = storage_meta.get("file_size", doc_rec.get("file_size_bytes", 0))
+                doc_rec["checksum_sha256"] = storage_meta.get("checksum_sha256", "")
+                doc_rec["upload_timestamp"] = storage_meta.get("upload_timestamp", "")
+                if storage_meta.get("file_blob") is not None:
+                    doc_rec["file_blob"] = storage_meta["file_blob"]
+                elif file_bytes and doc_rec["storage_provider"] != "supabase_private":
+                    doc_rec["file_blob"] = bytes(file_bytes)
+            processed_docs.append(doc_rec)
+
+    ocr_failed = any(
+        d.get("extraction_status") == "EXTRACTION_FAILED"
+        or (d.get("extraction_status") == "PARTIALLY_EXTRACTED" and bool(d.get("extraction_errors")))
+        for d in processed_docs
+    )
+    unreadable_count = sum(
+        1 for d in processed_docs
+        if not d.get("is_readable", True) or d.get("extraction_status") == "EXTRACTION_FAILED"
+    )
+    s2_status = "Requires Review" if (unreadable_count > 0 or ocr_failed) else "Completed"
     s2_err = f"{unreadable_count} document(s) could not be read cleanly." if unreadable_count else ""
     s2 = build_stage_log(
         2,
@@ -153,6 +199,26 @@ def process_vendor_application(
         vendor_category=app_data.get("vendor_category", ""),
         gemini_classifications=ai_extraction.get("document_classifications"),
     )
+    for d in processed_docs:
+        d["document_id"] = d.get("document_id") or f"DOC-{uuid.uuid4().hex[:12].upper()}"
+        d["vendor_id"] = str(app_data.get("vendor_id") or "")
+        d["document_type"] = d.get("document_type_id") or d.get("classified_type") or "UNRECOGNIZED"
+        d["processing_status"] = d.get("extraction_status") or d.get("processing_status") or "Pending"
+        if not d.get("extraction_metadata_json"):
+            d["extraction_metadata_json"] = json.dumps(
+                {
+                    "document_type_id": d.get("document_type_id", "UNRECOGNIZED"),
+                    "total_pages": d.get("total_pages", 0),
+                    "processed_pages": d.get("processed_pages", 0),
+                    "native_text_len": d.get("native_text_len", 0),
+                    "ocr_text_len": d.get("ocr_text_len", 0),
+                    "pages_requiring_ocr": d.get("pages_requiring_ocr", 0),
+                    "ocr_engine": d.get("ocr_engine", ""),
+                    "extraction_errors": d.get("extraction_errors", []),
+                    "extraction_timestamp": d.get("extraction_timestamp", ""),
+                    "note": d.get("note", ""),
+                }
+            )
     unrec = checklist_info.get("unrecognized_docs", [])
     s4_status = "Requires Review" if unrec else "Completed"
     s4 = build_stage_log(
@@ -256,7 +322,13 @@ def process_vendor_application(
 
     # STAGE 11: Decision Generation
     t0 = time.perf_counter()
-    decision = generate_decision(app_id, all_validations, ai_extraction_failed=ai_extraction_failed)
+    decision = generate_decision(
+        app_id,
+        all_validations,
+        ai_extraction_failed=ai_extraction_failed,
+        ocr_failed=ocr_failed,
+        missing_mandatory_docs=checklist_info.get("missing_mandatory") or [],
+    )
     followup = generate_followup_message(app_data, decision)
     s11_dec = build_stage_log(
         11,
@@ -298,7 +370,7 @@ def process_vendor_application(
         "Database Update",
         "Completed",
         (time.perf_counter() - t0) * 1000,
-        f"Persisted application {app_id}, documents, validations, and audit trail to SQLite.",
+        f"Persisted application {app_id}, documents, validations, and audit trail.",
     )
     record_stage(s12_db)
 

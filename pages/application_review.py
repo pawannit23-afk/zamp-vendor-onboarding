@@ -27,6 +27,7 @@ from modules.data_cache import (
     get_apps_cached,
 )
 from modules.document_classifier import classify_and_build_checklist
+from modules.storage_manager import StorageError, get_file
 from modules.ui_components import (
     compute_risk_score,
     render_decision_banner,
@@ -582,6 +583,9 @@ def render_application_review() -> None:
                         st.caption(c["requirement"])
                     with c_stat:
                         st.markdown(status_badge(c["upload_status"]), unsafe_allow_html=True)
+                        ext_st = c.get("extraction_status") or ""
+                        if c["upload_status"] == "Uploaded" and ext_st and ext_st != "-":
+                            st.caption(f"Extraction: `{ext_st}`")
                     with c_file:
                         fname = c.get("file_name", "-")
                         if c["upload_status"] == "Uploaded" and fname and fname != "-":
@@ -601,18 +605,50 @@ def render_application_review() -> None:
                 d_obj = docs_by_name[active_fname]
                 st.divider()
                 p_hdr, p_dl = st.columns([3, 1.2])
+                ext_status = str(d_obj.get("extraction_status") or d_obj.get("processing_status") or "Pending")
+                try:
+                    ext_meta = json.loads(d_obj.get("extraction_metadata_json") or "{}")
+                    if not isinstance(ext_meta, dict):
+                        ext_meta = {}
+                except Exception:
+                    ext_meta = {}
+
                 with p_hdr:
-                    st.markdown(f"**Viewing:** `{d_obj['file_name']}` ({d_obj['file_type']} · {d_obj['classified_type']})")
-                fpath = d_obj.get("storage_path", "")
-                raw_blob = d_obj.get("file_blob")
-                if isinstance(raw_blob, memoryview):
-                    raw_blob = bytes(raw_blob)
+                    st.markdown(
+                        f"**Viewing:** `{d_obj['file_name']}` ({d_obj['file_type']} · {d_obj['classified_type']}) &nbsp;"
+                        f"{status_badge(ext_status)}",
+                        unsafe_allow_html=True,
+                    )
+                    meta_parts = []
+                    if ext_meta.get("total_pages"):
+                        meta_parts.append(
+                            f"Pages: {ext_meta.get('processed_pages', 0)}/{ext_meta.get('total_pages', 0)}"
+                        )
+                    if "native_text_len" in ext_meta or "ocr_text_len" in ext_meta:
+                        meta_parts.append(
+                            f"Native: {ext_meta.get('native_text_len', 0)} chars · OCR: {ext_meta.get('ocr_text_len', 0)} chars"
+                        )
+                    if ext_meta.get("ocr_engine"):
+                        meta_parts.append(f"Engine: {ext_meta['ocr_engine']}")
+                    if d_obj.get("storage_provider"):
+                        meta_parts.append(f"Storage: {d_obj['storage_provider']}")
+                    if d_obj.get("checksum_sha256"):
+                        meta_parts.append(f"SHA256: {str(d_obj['checksum_sha256'])[:12]}…")
+                    if meta_parts:
+                        st.caption(" · ".join(meta_parts))
+
                 file_bytes_data = None
-                if fpath and os.path.exists(fpath):
-                    with open(fpath, "rb") as fb:
-                        file_bytes_data = fb.read()
-                elif raw_blob:
-                    file_bytes_data = bytes(raw_blob)
+                storage_retrieve_err = ""
+                try:
+                    file_bytes_data = get_file(
+                        storage_key=str(d_obj.get("storage_key") or ""),
+                        storage_provider=str(d_obj.get("storage_provider") or "") or None,
+                        fallback_blob=d_obj.get("file_blob"),
+                        fallback_path=d_obj.get("storage_path") or None,
+                        expected_checksum=str(d_obj.get("checksum_sha256") or "") or None,
+                    )
+                except StorageError as exc:
+                    storage_retrieve_err = str(exc)
 
                 with p_dl:
                     if file_bytes_data is not None:
@@ -623,6 +659,10 @@ def render_application_review() -> None:
                             key=f"dl_doc_{selected_id}_{active_fname}",
                             width="stretch",
                         )
+                if storage_retrieve_err:
+                    st.error(f"Could not retrieve document from private storage: {storage_retrieve_err}")
+                if ext_meta.get("extraction_errors"):
+                    st.warning("Extraction diagnostics: " + "; ".join(str(e) for e in ext_meta["extraction_errors"]))
                 if d_obj.get("file_type") in ("PNG", "JPG", "JPEG") and file_bytes_data is not None:
                     st.image(file_bytes_data, width=480)
                 elif d_obj.get("extracted_text"):

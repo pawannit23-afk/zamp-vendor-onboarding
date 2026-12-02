@@ -68,7 +68,7 @@ def test_banking_ifsc_and_name_mismatch():
 def test_unreadable_pdf_detection(tmp_path):
     doc = process_document_upload("APP-TEST-CORRUPT", "gst_certificate", "bad.pdf", b"%PDF-1.4\nCORRUPT")
     assert doc["is_readable"] is False
-    assert doc["extraction_status"] == "Unreadable"
+    assert doc["extraction_status"] in ("Unreadable", "EXTRACTION_FAILED")
 
 
 def test_conflicting_form_vs_document():

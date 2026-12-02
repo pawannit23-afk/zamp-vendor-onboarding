@@ -12,9 +12,37 @@ from datetime import date, datetime
 from typing import Any, Dict, List, Optional
 
 from config import DB_PATH, INDIAN_GST_STATE_CODES
+from modules.document_classifier import get_doc_type_id
 from modules.duplicate_detector import check_duplicates, normalize_company_name
 from modules.external_verification import run_document_authenticity_checks
 
+RULE_ID_BY_NAME: Dict[str, str] = {
+    "Mandatory Information & Completeness": "MANDATORY_FIELDS_CHECK",
+    "Tax Validation — GSTIN Format": "GSTIN_FORMAT_CHECK",
+    "Tax Validation — PAN Format": "PAN_FORMAT_CHECK",
+    "Tax Validation — PAN & GSTIN Consistency": "PAN_GSTIN_MATCH",
+    "Tax Validation — GST State Consistency": "GST_STATE_MATCH",
+    "Tax Validation — International Tax ID": "INTERNATIONAL_TAX_ID_CHECK",
+    "Banking Validation — IFSC Format": "IFSC_VALIDATION",
+    "Banking Validation — IFSC & Bank Name Match": "IFSC_BANK_MATCH",
+    "Banking Validation — Account Name Match": "BANK_ACCOUNT_VALIDATION",
+    "Document Validation — Completeness": "DOCUMENT_COMPLETENESS",
+    "Document Validation — Readability & Classification": "DOCUMENT_READABILITY",
+    "Document Validation — Expiry Check": "DOCUMENT_EXPIRY",
+    "Cross-Source Consistency Check": "CROSS_SOURCE_CONSISTENCY",
+    "Document Validation — OCR Extraction": "DOCUMENT_OCR_EXTRACTION",
+    "Duplicate Vendor Detection": "DUPLICATE_VENDOR_CHECK",
+}
+
+
+def infer_rule_id(validation_name: str) -> str:
+    """Maps a human-readable validation_name to its stable machine-readable rule_id."""
+    name = str(validation_name or "").strip()
+    if name in RULE_ID_BY_NAME:
+        return RULE_ID_BY_NAME[name]
+    if name.startswith("Authenticity Check"):
+        return "DOCUMENT_AUTHENTICITY"
+    return re.sub(r"[^A-Z0-9]+", "_", name.upper()).strip("_") or "UNKNOWN_RULE"
 
 
 def _result_row(
@@ -23,8 +51,10 @@ def _result_row(
     explanation: str,
     evidence: str = "",
     suggested_action: str = "None.",
+    rule_id: str = "",
 ) -> Dict[str, str]:
     return {
+        "rule_id": rule_id or infer_rule_id(name),
         "validation_name": name,
         "result": result,  # PASS, FAIL, WARNING, MANUAL_REVIEW
         "explanation": explanation,
@@ -349,6 +379,15 @@ def validate_banking_details(app_data: Dict[str, Any]) -> List[Dict[str, str]]:
     return results
 
 
+def _doc_text(doc: Dict[str, Any]) -> str:
+    """Combines native extracted text and OCR text for a document."""
+    parts = [
+        str(doc.get("extracted_text") or "").strip(),
+        str(doc.get("ocr_text") or "").strip(),
+    ]
+    return "\n".join(p for p in parts if p).strip()
+
+
 def validate_documents_and_consistency(
     app_data: Dict[str, Any],
     uploaded_docs: List[Dict[str, Any]],
@@ -359,6 +398,29 @@ def validate_documents_and_consistency(
     unreadable = checklist_info.get("unrecognized_docs", [])
     missing_docs = checklist_info.get("missing_mandatory", [])
 
+    # 0. Document Completeness
+    if missing_docs:
+        results.append(
+            _result_row(
+                "Document Validation — Completeness",
+                "MANUAL_REVIEW",
+                f"Mandatory supporting documents are missing ({', '.join(missing_docs)}).",
+                evidence=f"Missing mandatory documents: {', '.join(missing_docs)}",
+                suggested_action="Request the missing mandatory documents from the vendor.",
+                rule_id="DOCUMENT_COMPLETENESS",
+            )
+        )
+    elif uploaded_docs:
+        results.append(
+            _result_row(
+                "Document Validation — Completeness",
+                "PASS",
+                "All mandatory supporting document slots are populated.",
+                evidence=f"Uploaded documents: {len(uploaded_docs)}",
+                rule_id="DOCUMENT_COMPLETENESS",
+            )
+        )
+
     # 1. Document Readability & Classification
     if unreadable:
         results.append(
@@ -368,6 +430,7 @@ def validate_documents_and_consistency(
                 f"We could not read or recognize some uploaded documents ({', '.join(unreadable)}).",
                 evidence=f"Flagged files: {', '.join(unreadable)}",
                 suggested_action="Review the flagged document manually or request a clearer copy from the vendor.",
+                rule_id="DOCUMENT_READABILITY",
             )
         )
     elif uploaded_docs:
@@ -377,6 +440,7 @@ def validate_documents_and_consistency(
                 "PASS",
                 f"All {len(uploaded_docs)} uploaded document(s) are readable and classified.",
                 evidence=f"Documents checked: {len(uploaded_docs)}",
+                rule_id="DOCUMENT_READABILITY",
             )
         )
 
@@ -384,7 +448,7 @@ def validate_documents_and_consistency(
     expired_docs: List[str] = []
     combined_doc_text = ""
     for doc in uploaded_docs:
-        txt = str(doc.get("extracted_text", ""))
+        txt = _doc_text(doc)
         combined_doc_text += f"\n{txt}"
         if "expired" in txt.lower() or "lapsed" in txt.lower():
             expired_docs.append(doc.get("file_name", "document"))
@@ -404,6 +468,7 @@ def validate_documents_and_consistency(
                 f"One or more supporting documents appear expired: {', '.join(expired_docs)}.",
                 evidence="Detected past expiration date or expired status in document text.",
                 suggested_action="Request a current, renewed document from the vendor.",
+                rule_id="DOCUMENT_EXPIRY",
             )
         )
 
@@ -412,36 +477,66 @@ def validate_documents_and_consistency(
     form_gstin = str(app_data.get("gstin", "")).strip().upper()
     form_pan = str(app_data.get("pan", "")).strip().upper()
     form_name = str(app_data.get("legal_name", "")).strip()
+    form_cin = str(app_data.get("cin", "")).strip().upper()
+    form_ifsc = str(app_data.get("ifsc_code", "")).strip().upper()
+    raw_acct = str(app_data.get("account_number") or app_data.get("bank_account_number") or app_data.get("account_number_masked") or "").strip()
+    form_acct = re.sub(r"\s+", "", raw_acct)
 
     if combined_doc_text.strip():
         doc_gstins = set(re.findall(r"\b([0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z])\b", combined_doc_text.upper()))
         if form_gstin and doc_gstins and form_gstin not in doc_gstins:
             conflicts.append(f"Form GSTIN ({form_gstin}) conflicts with GSTIN found in uploaded document ({', '.join(sorted(doc_gstins))})")
 
-        # Check PAN in PAN document specifically
         for doc in uploaded_docs:
-            if doc.get("classified_type") == "PAN Document" and doc.get("extracted_text"):
-                doc_pans = set(re.findall(r"\b([A-Z]{5}[0-9]{4}[A-Z])\b", doc["extracted_text"].upper()))
+            doc_txt = _doc_text(doc)
+            if not doc_txt:
+                continue
+            doc_type_id = get_doc_type_id(doc)
+
+            if doc_type_id == "PAN_DOCUMENT":
+                doc_pans = set(re.findall(r"\b([A-Z]{5}[0-9]{4}[A-Z])\b", doc_txt.upper()))
                 if form_pan and doc_pans and form_pan not in doc_pans:
                     conflicts.append(f"Form PAN ({form_pan}) conflicts with PAN found on PAN document ({', '.join(sorted(doc_pans))})")
+                pan_name_m = re.search(r"(?:^|\n)\s*(?:Name|Legal Name)\s*[:.-]\s*([A-Za-z0-9\s.,&'-]+)", doc_txt, re.IGNORECASE)
+                if pan_name_m and form_name:
+                    pan_doc_name = pan_name_m.group(1).split("\n")[0].strip()
+                    if normalize_company_name(pan_doc_name) != normalize_company_name(form_name):
+                        conflicts.append(f"Form company name ('{form_name}') differs from PAN document ('{pan_doc_name}')")
 
-            if doc.get("classified_type") == "Cancelled Cheque / Bank Proof" and doc.get("extracted_text"):
-                cheque_txt = doc["extracted_text"].upper()
-                form_ifsc = str(app_data.get("ifsc_code", "")).strip().upper()
+            elif doc_type_id == "BANK_PROOF":
+                cheque_txt = doc_txt.upper()
                 doc_ifscs = set(re.findall(r"\b([A-Z]{4}0[A-Z0-9]{6})\b", cheque_txt))
                 if form_ifsc and doc_ifscs and form_ifsc not in doc_ifscs:
-                    conflicts.append(f"Form IFSC ({form_ifsc}) conflicts with IFSC found on Cancelled Cheque ({', '.join(sorted(doc_ifscs))})")
-                form_acct = re.sub(r"\s+", "", str(app_data.get("bank_account_number", "")).strip())
+                    conflicts.append(f"Form IFSC ({form_ifsc}) conflicts with IFSC found on Bank Proof ({', '.join(sorted(doc_ifscs))})")
                 doc_accts = set(re.findall(r"\b([0-9]{9,18})\b", cheque_txt))
-                if form_acct and doc_accts and form_acct not in doc_accts:
-                    conflicts.append(f"Form Bank Account ({form_acct}) conflicts with account number found on Cancelled Cheque ({', '.join(sorted(doc_accts))})")
+                if form_acct and doc_accts:
+                    if "*" in form_acct:
+                        last4 = form_acct.lstrip("*")
+                        if last4 and not any(a.endswith(last4) for a in doc_accts):
+                            conflicts.append(f"Form Bank Account ({form_acct}) conflicts with account number found on Bank Proof ({', '.join(sorted(doc_accts))})")
+                    elif form_acct not in doc_accts:
+                        conflicts.append(f"Form Bank Account ({form_acct}) conflicts with account number found on Bank Proof ({', '.join(sorted(doc_accts))})")
 
-            if doc.get("classified_type") == "GST Certificate" and doc.get("extracted_text"):
-                name_m = re.search(r"(?:Legal Name(?:\s+of\s+Business)?)\s*[:.-]?\s*([A-Za-z0-9\s.,&'-]+)", doc["extracted_text"], re.IGNORECASE)
+            elif doc_type_id == "GST_CERTIFICATE":
+                name_m = re.search(r"(?:Legal Name(?:\s+of\s+Business)?)\s*[:.-]?\s*([A-Za-z0-9\s.,&'-]+)", doc_txt, re.IGNORECASE)
                 if name_m and form_name:
                     doc_name = name_m.group(1).split("\n")[0].strip()
                     if normalize_company_name(doc_name) != normalize_company_name(form_name):
                         conflicts.append(f"Form company name ('{form_name}') differs from GST certificate ('{doc_name}')")
+
+            elif doc_type_id == "CERTIFICATE_OF_INCORPORATION":
+                coi_name_m = re.search(
+                    r"(?:Company Name|Name of (?:the )?Company|Legal Name|Entity Name|hereby certify that)\s*[:.-]?\s*([A-Za-z0-9\s.,&'-]+)",
+                    doc_txt,
+                    re.IGNORECASE,
+                )
+                if coi_name_m and form_name:
+                    coi_name = coi_name_m.group(1).split("\n")[0].strip()
+                    if normalize_company_name(coi_name) != normalize_company_name(form_name):
+                        conflicts.append(f"Form company name ('{form_name}') differs from Certificate of Incorporation ('{coi_name}')")
+                doc_cins = set(re.findall(r"\b([LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6})\b", doc_txt.upper()))
+                if form_cin and doc_cins and form_cin not in doc_cins:
+                    conflicts.append(f"Form CIN ({form_cin}) conflicts with CIN found on Certificate of Incorporation ({', '.join(sorted(doc_cins))})")
 
     if ai_extraction and ai_extraction.get("status") == "SUCCESS":
         ai_fields = ai_extraction.get("fields", {})
@@ -457,8 +552,8 @@ def validate_documents_and_consistency(
     unreadable_ocr_docs = [
         doc.get("file_name", doc.get("classified_type", "document"))
         for doc in uploaded_docs
-        if doc.get("classified_type") in ("PAN Document", "GST Certificate", "Cancelled Cheque / Bank Proof")
-        and not str(doc.get("extracted_text") or "").strip()
+        if get_doc_type_id(doc) in ("PAN_DOCUMENT", "GST_CERTIFICATE", "BANK_PROOF", "CERTIFICATE_OF_INCORPORATION")
+        and not _doc_text(doc)
     ]
 
     if conflicts:
@@ -469,6 +564,7 @@ def validate_documents_and_consistency(
                 f"Conflicting information found between the registration form and uploaded documents: {'; '.join(conflicts)}.",
                 evidence="; ".join(conflicts),
                 suggested_action="Review the uploaded documents alongside the form and confirm accurate values.",
+                rule_id="CROSS_SOURCE_CONSISTENCY",
             )
         )
     elif unreadable_ocr_docs:
@@ -479,6 +575,7 @@ def validate_documents_and_consistency(
                 f"Could not extract readable text from: {', '.join(unreadable_ocr_docs)}. Manual verification required.",
                 evidence=f"Empty OCR text: {', '.join(unreadable_ocr_docs)}",
                 suggested_action="Inspect the uploaded document image/PDF manually or request a clearer copy.",
+                rule_id="DOCUMENT_OCR_EXTRACTION",
             )
         )
     elif not missing_docs and uploaded_docs:
@@ -488,6 +585,7 @@ def validate_documents_and_consistency(
                 "PASS",
                 "Company name, PAN, GSTIN, and details are consistent across the registration form and documents.",
                 evidence="Cross-checked form fields against document contents.",
+                rule_id="CROSS_SOURCE_CONSISTENCY",
             )
         )
 
@@ -518,6 +616,10 @@ def run_all_validations(
     )
     all_results.extend(validate_documents_and_consistency(app_data, uploaded_docs, checklist_info, ai_extraction))
     all_results.extend(run_document_authenticity_checks(app_data))
+
+    for row in all_results:
+        if not row.get("rule_id"):
+            row["rule_id"] = infer_rule_id(row.get("validation_name", ""))
 
     return all_results
 

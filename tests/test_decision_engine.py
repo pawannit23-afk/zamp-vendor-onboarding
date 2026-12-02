@@ -134,3 +134,98 @@ def test_e2e_test7_unreadable_pdf_pending(tmp_path):
     ]
     res = process_vendor_application(app, raw_files=files, run_ai_extraction=False, db_path=db)
     assert res["decision"]["status"] == "PENDING"
+
+
+def test_decision_engine_regression_branches():
+    from modules.decision_engine import generate_decision
+
+    pass_row = {
+        "rule_id": "MANDATORY_FIELDS_CHECK",
+        "validation_name": "Mandatory Information & Completeness",
+        "result": "PASS",
+        "explanation": "All mandatory fields present.",
+        "suggested_action": "None.",
+    }
+
+    # 1. All PASS -> APPROVED, human_review_required=False
+    dec_ok = generate_decision("APP-DEC-1", [pass_row])
+    assert dec_ok["status"] == "APPROVED"
+    assert dec_ok["human_review_required"] is False
+
+    # 2. Missing mandatory docs CANNOT result in APPROVED (even when all validation rows PASS)
+    dec_missing = generate_decision("APP-DEC-2", [pass_row], missing_mandatory_docs=["GST Certificate"])
+    assert dec_missing["status"] == "PENDING"
+    assert dec_missing["human_review_required"] is True
+
+    # 3. CROSS_SOURCE_CONSISTENCY conflict -> FLAGGED + human_review_required=True
+    dec_flagged = generate_decision(
+        "APP-DEC-3",
+        [
+            pass_row,
+            {
+                "rule_id": "CROSS_SOURCE_CONSISTENCY",
+                "validation_name": "Cross-Source Consistency Check",
+                "result": "MANUAL_REVIEW",
+                "explanation": "GSTIN in form does not match document.",
+                "suggested_action": "Verify GSTIN with vendor.",
+            },
+        ],
+    )
+    assert dec_flagged["status"] == "FLAGGED"
+    assert dec_flagged["human_review_required"] is True
+
+    # 4. Failed mandatory validation / duplicate -> REJECTED + human_review_required=False
+    dec_rej = generate_decision(
+        "APP-DEC-4",
+        [
+            pass_row,
+            {
+                "rule_id": "DUPLICATE_VENDOR_CHECK",
+                "validation_name": "Duplicate Vendor Detection",
+                "result": "FAIL",
+                "explanation": "Confirmed duplicate GSTIN.",
+                "suggested_action": "Reject duplicate.",
+            },
+        ],
+    )
+    assert dec_rej["status"] == "REJECTED"
+    assert dec_rej["human_review_required"] is False
+
+    # 5. Manual review / ocr_failed -> PENDING + human_review_required=True
+    dec_ocr = generate_decision("APP-DEC-5", [pass_row], ocr_failed=True)
+    assert dec_ocr["status"] == "PENDING"
+    assert dec_ocr["human_review_required"] is True
+
+    # 6. Legacy validation records (no rule_id, only validation_name or rule_name)
+    dec_legacy_flagged = generate_decision(
+        "APP-DEC-6",
+        [
+            {
+                "rule_name": "Cross-Source Consistency Check",
+                "result": "MANUAL_REVIEW",
+                "explanation": "Legacy conflict.",
+                "suggested_action": "Review conflict.",
+            }
+        ],
+    )
+    assert dec_legacy_flagged["status"] == "FLAGGED"
+    assert dec_legacy_flagged["human_review_required"] is True
+
+    dec_legacy_ocr = generate_decision(
+        "APP-DEC-7",
+        [
+            {
+                "validation_name": "Document Validation — OCR Extraction",
+                "result": "WARNING",
+                "explanation": "Legacy OCR partial warning.",
+                "suggested_action": "Review scan.",
+            }
+        ],
+    )
+    assert dec_legacy_ocr["status"] == "PENDING"
+    assert dec_legacy_ocr["human_review_required"] is True
+
+    # 7. Empty validation_results -> PENDING (never APPROVED)
+    dec_empty = generate_decision("APP-DEC-8", [])
+    assert dec_empty["status"] == "PENDING"
+    assert dec_empty["human_review_required"] is True

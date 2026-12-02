@@ -21,6 +21,7 @@ from config import (
     VENDOR_CATEGORIES,
 )
 from database import mask_account_number
+from modules.storage_manager import StorageError
 from modules.ui_components import status_badge
 from modules.vendor_registration import (
     build_application_record,
@@ -515,13 +516,17 @@ def render_vendor_portal(token: str) -> None:
                         {"slot_key": sk, "file_name": fd["file_name"], "file_bytes": fd["file_bytes"]}
                         for sk, fd in st.session_state["vp_docs"].items()
                     ]
-                    with st.spinner("Submitting and validating your application..."):
-                        res = process_vendor_application(
-                            app_record,
-                            raw_files=raw_files,
-                            run_ai_extraction=False,
-                        )
-                    app_id = str(res["application"]["application_id"])
-                    mark_used_fn(clean_token, app_id)
-                    st.session_state["vp_submitted_app_id"] = app_id
-                    st.rerun()
+                    try:
+                        with st.spinner("Submitting and validating your application..."):
+                            res = process_vendor_application(
+                                app_record,
+                                raw_files=raw_files,
+                                run_ai_extraction=False,
+                            )
+                    except StorageError as exc:
+                        st.error(f"Document upload failed — please retry or contact procurement support: {exc}")
+                    else:
+                        app_id = str(res["application"]["application_id"])
+                        mark_used_fn(clean_token, app_id)
+                        st.session_state["vp_submitted_app_id"] = app_id
+                        st.rerun()
