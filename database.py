@@ -53,8 +53,14 @@ def _bump_revision() -> None:
 
 
 def get_database_url() -> str:
-    """Returns normalized PostgreSQL connection URL from DATABASE_URL, or empty string."""
+    """Returns normalized PostgreSQL connection URL from env or st.secrets, or empty string."""
     url = os.getenv("DATABASE_URL", "").strip()
+    if not url:
+        try:
+            import streamlit as st
+            url = str(st.secrets.get("DATABASE_URL", "")).strip()
+        except Exception:
+            url = ""
     if url.startswith("postgres://"):
         url = "postgresql://" + url[len("postgres://"):]
     return url
