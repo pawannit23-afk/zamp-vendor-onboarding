@@ -282,7 +282,10 @@ else:
         st.html("<div style='height:1rem;'></div>")
 
         # Compact System Status Widget
-        db_ok = os.path.exists(DB_PATH)
+        from database import is_postgres_enabled
+        pg_active = is_postgres_enabled()
+        db_label = "PostgreSQL" if pg_active else "SQLite DB"
+        db_ok = True if pg_active else os.path.exists(DB_PATH)
         ai_ok = bool(get_groq_api_key() or get_gemini_api_key())
         db_pill = status_badge("Connected" if db_ok else "Missing")
         ai_pill = status_badge("Active" if ai_ok else "Rule Fallback")
@@ -292,7 +295,7 @@ else:
             <div class="vf-sys-widget">
                 <div class="vf-sys-title">System Status</div>
                 <div class="vf-sys-row">
-                    <span>SQLite DB</span>
+                    <span>{db_label}</span>
                     {db_pill}
                 </div>
                 <div class="vf-sys-row">
